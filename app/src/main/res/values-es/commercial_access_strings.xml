@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="commercial_access_pane">Acceso a Guarly</string>
+    <string name="commercial_access_plan_ended">PLAN FINALIZADO</string>
+    <string name="commercial_access_trial_ended">PRUEBA COMPLETADA</string>
+    <string name="commercial_access_renew">Renueva tu acceso</string>
+    <string name="commercial_access_continue">Sigue jugando</string>
+    <string name="commercial_access_plan_ended_detail">Tu plan ha terminado. Tu cuenta y tus créditos siguen guardados.</string>
+    <string name="commercial_access_trial_ended_detail">Tus 20 créditos de prueba se han utilizado. Tu cuenta sigue guardada.</string>
+    <string name="commercial_access_choose_duration">Elige la duración del acceso</string>
+    <plurals name="commercial_access_day_unit">
+        <item quantity="one">día</item>
+        <item quantity="other">días</item>
+    </plurals>
+    <string name="commercial_access_unlimited">Game Space ilimitado</string>
+    <string name="commercial_access_price">Precio del plan</string>
+    <string name="commercial_access_plan_summary">Plan %1$s · %2$s</string>
+    <string name="commercial_access_plan_description">%1$s, %2$s · Game Space ilimitado, %3$s</string>
+    <string name="commercial_access_plan_selected">%1$s, %2$s, seleccionado</string>
+    <string name="commercial_access_discord">Continuar en Discord</string>
+    <string name="commercial_access_discord_detail">La compra se finaliza en Discord.</string>
+    <string name="commercial_access_discord_failed">No se pudo abrir Discord.</string>
+</resources>

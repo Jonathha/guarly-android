@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">كل ميزات اللمس متوقفة</string>
+    <string name="mo_fgs_channel">الواجهة العائمة للعبة</string>
+    <string name="mo_fgs_title">واجهة Guarly العائمة نشطة</string>
+    <string name="mo_res_notif_channel">دقة الشاشة</string>
+    <string name="mo_res_notif_revert">استعادة الدقة</string>
+    <string name="mo_res_notif_title">تم تغيير دقة الشاشة</string>
+    <string name="mo_space_expired">انتهت جلسة Game Space · افتح Game Space مجددًا</string>
+    <string name="pr_adb_connected">متصل</string>
+    <string name="pr_adb_no_conn">لم يُعثر على اتصال. قم بالإقران أولًا.</string>
+    <string name="pr_adb_pair_conn_fail">تم الإقران، لكن فشل الاتصال</string>
+    <string name="pr_adb_pair_fail">فشل الإقران. تحقق من الرمز وحاول مجددًا.</string>
+    <string name="pr_adb_pair_port_none">لم يُعثر على منفذ الإقران. تأكد من فتح \"إقران الجهاز باستخدام رمز الإقران\".</string>
+    <string name="pr_adb_tcp_fail">فشل الاتصال بالمنفذ %1$d</string>
+    <string name="pr_adb_tcp_ok">متصل عبر TCP/IP</string>
+    <string name="pr_adb_wireless_ok">متصل لاسلكيًا</string>
+    <string name="pr_fail_prefix">فشل: %1$s</string>
+    <string name="pr_otg_approve_usb">وافق على إذن USB الظاهر على هذا الهاتف</string>
+    <string name="pr_otg_found">تم العثور على الهاتف الهدف. اضغط تفعيل</string>
+    <string name="pr_otg_no_host">هذا الهاتف لا يدعم USB host (OTG)</string>
+    <string name="pr_otg_not_found">لم يُعثر على الهاتف الهدف. تحقق من محوّل OTG والكابل</string>
+    <string name="pr_otg_target_deny">الهاتف الهدف لم يسمح بتصحيح أخطاء USB بعد</string>
+    <string name="pr_otg_target_no_dbg">تم رصد الهاتف الهدف، لكن تصحيح أخطاء USB فيه متوقف</string>
+    <string name="pr_otg_tcp_ready">TCP/IP مفعّل على الهاتف الهدف. يمكنك فصل الكابل</string>
+    <string name="pr_otg_usb_denied">تم رفض إذن USB</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">ปิดฟีเจอร์ทัชทั้งหมด</string>
+    <string name="mo_fgs_channel">โอเวอร์เลย์เกม</string>
+    <string name="mo_fgs_title">โอเวอร์เลย์ Guarly ทำงานอยู่</string>
+    <string name="mo_res_notif_channel">ความละเอียดหน้าจอ</string>
+    <string name="mo_res_notif_revert">คืนค่าความละเอียด</string>
+    <string name="mo_res_notif_title">เปลี่ยนความละเอียดหน้าจอแล้ว</string>
+    <string name="mo_space_expired">เซสชัน Game Space จบแล้ว · เปิด Game Space อีกครั้ง</string>
+    <string name="pr_adb_connected">เชื่อมต่อแล้ว</string>
+    <string name="pr_adb_no_conn">ไม่พบการเชื่อมต่อ จับคู่ก่อน</string>
+    <string name="pr_adb_pair_conn_fail">จับคู่แล้ว แต่เชื่อมต่อไม่สำเร็จ</string>
+    <string name="pr_adb_pair_fail">จับคู่ไม่สำเร็จ เช็กรหัสแล้วลองอีกครั้ง</string>
+    <string name="pr_adb_pair_port_none">ไม่พบพอร์ตจับคู่ ตรวจว่าเปิด \"จับคู่อุปกรณ์ด้วยรหัสการจับคู่\" อยู่</string>
+    <string name="pr_adb_tcp_fail">เชื่อมต่อพอร์ต %1$d ไม่สำเร็จ</string>
+    <string name="pr_adb_tcp_ok">เชื่อมต่อผ่าน TCP/IP แล้ว</string>
+    <string name="pr_adb_wireless_ok">เชื่อมต่อผ่านไร้สายแล้ว</string>
+    <string name="pr_fail_prefix">ไม่สำเร็จ: %1$s</string>
+    <string name="pr_otg_approve_usb">อนุญาตสิทธิ์ USB ที่ขึ้นบนมือถือนี้</string>
+    <string name="pr_otg_found">พบมือถือเป้าหมายแล้ว แตะ เปิดใช้งาน</string>
+    <string name="pr_otg_no_host">มือถือนี้ไม่รองรับ USB host (OTG)</string>
+    <string name="pr_otg_not_found">ไม่พบมือถือเป้าหมาย เช็กอะแดปเตอร์ OTG และสาย</string>
+    <string name="pr_otg_target_deny">มือถือเป้าหมายยังไม่อนุญาตการแก้ไขข้อบกพร่อง USB</string>
+    <string name="pr_otg_target_no_dbg">พบมือถือเป้าหมาย แต่ยังปิดการแก้ไขข้อบกพร่อง USB</string>
+    <string name="pr_otg_tcp_ready">เปิด TCP/IP ให้มือถือเป้าหมายแล้ว ถอดสายได้เลย</string>
+    <string name="pr_otg_usb_denied">สิทธิ์ USB ถูกปฏิเสธ</string>
+</resources>

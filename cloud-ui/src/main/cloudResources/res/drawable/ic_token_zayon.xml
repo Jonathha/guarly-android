@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector
+    android:height="24.0dip"
+    android:width="24.0dip"
+    android:viewportWidth="24.0"
+    android:viewportHeight="24.0"
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <path
+        android:fillColor="@drawable/ic_token_zayon__0"
+        android:pathData="M12,0.6a11.4,11.4 0,1 1,0 22.8a11.4,11.4 0,1 1,0 -22.8z" />
+    <path
+        android:fillColor="@drawable/ic_token_zayon__1"
+        android:pathData="M12,2.8a9.2,9.2 0,1 1,0 18.4a9.2,9.2 0,1 1,0 -18.4z" />
+    <path
+        android:pathData="M20.3,12A8.3,8.3 0,0 1,20.24,12.998M20.01,14.174A8.3,8.3 0,0 1,19.691,15.121M19.161,16.197A8.3,8.3 0,0 1,18.604,17.027M17.811,17.926A8.3,8.3 0,0 1,17.057,18.582M16.056,19.242A8.3,8.3 0,0 1,15.156,19.677M14.017,20.051A8.3,8.3 0,0 1,13.035,20.235M11.838,20.298A8.3,8.3 0,0 1,10.841,20.219M9.669,19.966A8.3,8.3 0,0 1,8.729,19.628M7.664,19.077A8.3,8.3 0,0 1,6.845,18.505M5.961,17.694A8.3,8.3 0,0 1,5.321,16.927M4.681,15.913A8.3,8.3 0,0 1,4.263,15.005M3.911,13.859A8.3,8.3 0,0 1,3.746,12.874M3.706,11.675A8.3,8.3 0,0 1,3.806,10.681M4.081,9.514A8.3,8.3 0,0 1,4.437,8.58M5.009,7.526A8.3,8.3 0,0 1,5.597,6.718M6.425,5.851A8.3,8.3 0,0 1,7.204,5.226M8.231,4.605A8.3,8.3 0,0 1,9.147,4.206M10.299,3.876A8.3,8.3 0,0 1,11.288,3.731M12.487,3.714A8.3,8.3 0,0 1,13.479,3.833M14.64,4.131A8.3,8.3 0,0 1,15.567,4.506M16.61,5.098A8.3,8.3 0,0 1,17.406,5.702M18.257,6.546A8.3,8.3 0,0 1,18.867,7.338M19.467,8.376A8.3,8.3 0,0 1,19.848,9.3M20.156,10.459A8.3,8.3 0,0 1,20.282,11.45"
+        android:strokeColor="@color/zy_brand_accent"
+        android:strokeWidth="0.5"
+        android:strokeAlpha="0.45" />
+    <group android:scaleX="0.15" android:scaleY="0.15"
+        android:translateX="4.5" android:translateY="4.5">
+        <path android:fillColor="@color/zy_brand_ice" android:pathData="M78.9,21.8 L67.6,33 C63,28.5 56.8,25.9 50,25.9 C36.7,25.9 26,36.7 26,50 C26,56.2 28.1,61.8 32.2,66.2 L20.9,77.4 C13.9,70.1 10,60.5 10,50 C10,27.9 27.9,10 50,10 C61,10 71.4,14.4 78.9,21.8 Z M50,44.6 H89.5 Q90.6,52 89,58.8 C85,76.8 69.6,90 50,90 C40.3,90 31.2,86.6 24.3,80.6 L35.6,69.4 C39.7,72.4 44.6,74 50,74 C60.8,74 69.7,67.8 73,58.8 H50 Z" />
+    </group>
+    <path
+        android:pathData="M5.2,7.6A8,8 0,0 1,10,3.9"
+        android:strokeColor="@color/zy_white"
+        android:strokeWidth="0.9"
+        android:strokeLineCap="round"
+        android:strokeAlpha="0.7" />
+</vector>

@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">Tüm dokunma özellikleri kapalı</string>
+    <string name="mo_fgs_channel">"Oyun overlay'i"</string>
+    <string name="mo_fgs_title">Guarly overlay aktif</string>
+    <string name="mo_res_notif_channel">Ekran çözünürlüğü</string>
+    <string name="mo_res_notif_revert">Çözünürlüğü geri yükle</string>
+    <string name="mo_res_notif_title">Ekran çözünürlüğü değişti</string>
+    <string name="mo_space_expired">"Game Space oturumu bitti · Game Space'i tekrar aç"</string>
+    <string name="pr_adb_connected">Bağlandı</string>
+    <string name="pr_adb_no_conn">Bağlantı bulunamadı. Önce eşle.</string>
+    <string name="pr_adb_pair_conn_fail">Eşlendi ama bağlantı başarısız</string>
+    <string name="pr_adb_pair_fail">Eşleme başarısız. Kodu kontrol edip tekrar dene.</string>
+    <string name="pr_adb_pair_port_none">Eşleme portu bulunamadı. \"Cihazı eşleme koduyla eşle\" ekranının açık olduğundan emin ol.</string>
+    <string name="pr_adb_tcp_fail">%1$d portuna bağlanılamadı</string>
+    <string name="pr_adb_tcp_ok">TCP/IP ile bağlandı</string>
+    <string name="pr_adb_wireless_ok">Kablosuz olarak bağlandı</string>
+    <string name="pr_fail_prefix">Başarısız: %1$s</string>
+    <string name="pr_otg_approve_usb">Bu telefonda çıkan USB iznini onayla</string>
+    <string name="pr_otg_found">"Hedef telefon bulundu. Aktifleştir'e dokun"</string>
+    <string name="pr_otg_no_host">Bu telefon USB host (OTG) desteklemiyor</string>
+    <string name="pr_otg_not_found">Hedef telefon bulunamadı. OTG adaptörünü ve kabloyu kontrol et</string>
+    <string name="pr_otg_target_deny">Hedef telefon henüz USB hata ayıklamaya izin vermedi</string>
+    <string name="pr_otg_target_no_dbg">Hedef telefon algılandı ama USB hata ayıklaması kapalı</string>
+    <string name="pr_otg_tcp_ready">Hedef telefonda TCP/IP açık. Kabloyu çıkarabilirsin</string>
+    <string name="pr_otg_usb_denied">USB izni reddedildi</string>
+</resources>

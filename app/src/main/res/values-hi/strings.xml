@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">सारे टच फ़ीचर बंद</string>
+    <string name="mo_fgs_channel">गेम ओवरले</string>
+    <string name="mo_fgs_title">Guarly ओवरले चालू</string>
+    <string name="mo_res_notif_channel">स्क्रीन रेज़ोल्यूशन</string>
+    <string name="mo_res_notif_revert">रेज़ोल्यूशन वापस करें</string>
+    <string name="mo_res_notif_title">स्क्रीन रेज़ोल्यूशन बदला</string>
+    <string name="mo_space_expired">Game Space सेशन खत्म · Game Space फिर खोलें</string>
+    <string name="pr_adb_connected">कनेक्टेड</string>
+    <string name="pr_adb_no_conn">कोई कनेक्शन नहीं मिला। पहले पेयर करें।</string>
+    <string name="pr_adb_pair_conn_fail">पेयर हो गया, लेकिन कनेक्शन फ़ेल हुआ</string>
+    <string name="pr_adb_pair_fail">पेयरिंग फ़ेल। कोड चेक करके फिर से कोशिश करें।</string>
+    <string name="pr_adb_pair_port_none">पेयरिंग पोर्ट नहीं मिला। पक्का करें कि \"Pair device with pairing code\" खुला है।</string>
+    <string name="pr_adb_tcp_fail">पोर्ट %1$d से कनेक्ट नहीं हो पाया</string>
+    <string name="pr_adb_tcp_ok">TCP/IP से कनेक्ट हो गया</string>
+    <string name="pr_adb_wireless_ok">वायरलेस से कनेक्ट हो गया</string>
+    <string name="pr_fail_prefix">फ़ेल: %1$s</string>
+    <string name="pr_otg_approve_usb">इस फ़ोन पर दिख रही USB परमिशन को मंज़ूरी दें</string>
+    <string name="pr_otg_found">टारगेट फ़ोन मिल गया। एक्टिवेट टैप करें</string>
+    <string name="pr_otg_no_host">यह फ़ोन USB host (OTG) सपोर्ट नहीं करता</string>
+    <string name="pr_otg_not_found">टारगेट फ़ोन नहीं मिला। OTG अडैप्टर और केबल चेक करें</string>
+    <string name="pr_otg_target_deny">टारगेट फ़ोन ने अभी USB डीबगिंग की अनुमति नहीं दी</string>
+    <string name="pr_otg_target_no_dbg">टारगेट फ़ोन मिला, लेकिन उसकी USB डीबगिंग बंद है</string>
+    <string name="pr_otg_tcp_ready">टारगेट फ़ोन पर TCP/IP चालू है। अब केबल निकाल सकते हैं</string>
+    <string name="pr_otg_usb_denied">USB परमिशन नहीं मिली</string>
+</resources>

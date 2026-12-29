@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <color name="zy_accent">#ff0a7db3</color>
+    <color name="zy_accent_fill">#ff3db8ee</color>
+    <color name="zy_bg_0">#ffeaf6fd</color>
+    <color name="zy_bg_root">#ffeef7fd</color>
+    <color name="zy_card_gs_0">#ffcdebfb</color>
+    <color name="zy_text_dim">#ff5a6f82</color>
+    <color name="zy_text_hi">#ff0b1a2b</color>
+    <color name="zy_text_soft">#ff34495c</color>
+    <color name="zy_tt_window">#fff6fbfe</color>
+</resources>

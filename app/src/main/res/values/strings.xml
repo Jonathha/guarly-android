@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Guarly</string>
+    <string name="gs_session_unconfirmed">Session not confirmed. Please try again.</string>
+    <string name="gs_overlay_required">Allow display over other apps to open Game Space.</string>
+    <string name="gs_open_failed">Android could not open Game Space.</string>
+    <string name="gs_integrity_failed">Unable to confirm app integrity. Access is blocked.</string>
+</resources>

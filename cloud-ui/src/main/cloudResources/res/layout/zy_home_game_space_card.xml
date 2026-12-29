@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.example.ui.zayon.ZyBox
+    xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@id/home_gs_card"
+    android:stateListAnimator="@animator/home_press"
+    android:padding="0.0dip"
+    android:layout_width="fill_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="19.0dip"
+    app:zyBorderColor="@color/zy_accent_20"
+    app:zyBorderWidth="1.0dip"
+    app:zyClip="true"
+    app:zyDecorColor="@color/zy_rglow_18"
+    app:zyDecorRight="-50.0dip"
+    app:zyDecorSize="200.0dip"
+    app:zyDecorStop="0.7"
+    app:zyDecorTop="-60.0dip"
+    app:zyGradAngle="150.0"
+    app:zyGradEnd="@color/zy_card_gs_2"
+    app:zyGradMid="@color/zy_card_gs_1"
+    app:zyGradStart="@color/zy_card_gs_0"
+    app:zyRadius="22.0dip"
+    app:zyShadowBlur="28.0dip"
+    app:zyShadowColor="@color/zy_black_40"
+    app:zyShadowY="12.0dip">
+    <LinearLayout
+        android:orientation="vertical"
+        android:clipChildren="false"
+        android:layout_width="fill_parent"
+        android:layout_height="wrap_content">
+        <LinearLayout
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="80dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+            <com.example.ui.zayon.ZyBox
+                android:layout_width="42.0dip"
+                android:layout_height="42.0dip"
+                app:zyBg="@color/zy_white_12"
+                app:zyBorderColor="@color/zy_white_12"
+                app:zyBorderWidth="1.0dip"
+                app:zyRadius="14.0dip">
+                <ImageView
+                    android:layout_gravity="center"
+                    android:layout_width="25.0dip"
+                    android:layout_height="25.0dip"
+                    android:src="@drawable/ic_rocket_launch"
+                    android:tint="@color/zy_on_hero"
+                    android:importantForAccessibility="no" />
+            </com.example.ui.zayon.ZyBox>
+            <LinearLayout
+                android:orientation="vertical"
+                android:layout_width="0.0dip"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.0"
+                android:layout_marginStart="11.0dip">
+                <com.example.ui.zayon.ZyTextView
+                    android:id="@+id/live_fragment_home_hm_gs_enter"
+                    android:textSize="12.0sp"
+                    android:textColor="@color/zy_white_70"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/hm_gs_enter"
+                    android:fontFamily="@font/chakra_petch_regular" />
+                <com.example.ui.zayon.ZyTextView
+                    android:id="@+id/live_fragment_home_hm_gs_name"
+                    android:textSize="21.0sp"
+                    android:textColor="@color/zy_on_hero"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/hm_gs_name"
+                    android:fontFamily="@font/oxanium_bold" />
+            </LinearLayout>
+            <FrameLayout
+                android:id="@id/home_gs_go"
+                android:background="@drawable/bg_circle_white"
+                android:layout_width="36.0dip"
+                android:layout_height="36.0dip"
+                android:layout_marginStart="11.0dip">
+                <ImageView
+                    android:layout_gravity="center"
+                    android:layout_width="21.0dip"
+                    android:layout_height="21.0dip"
+                    android:src="@drawable/ic_arrow_forward"
+                    android:tint="@color/zy_card_gs_icon"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+        </LinearLayout>
+        <View
+            android:background="@drawable/gs_divider"
+            android:layout_width="fill_parent"
+            android:layout_height="1.0dip"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp" />
+        <include layout="@layout/zy_home_game_space_tokens" />
+    </LinearLayout>
+</com.example.ui.zayon.ZyBox>

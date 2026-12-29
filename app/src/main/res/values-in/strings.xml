@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">Semua fitur sentuh mati</string>
+    <string name="mo_fgs_channel">Overlay game</string>
+    <string name="mo_fgs_title">Guarly Overlay aktif</string>
+    <string name="mo_res_notif_channel">Resolusi layar</string>
+    <string name="mo_res_notif_revert">Kembalikan resolusi</string>
+    <string name="mo_res_notif_title">Resolusi layar diubah</string>
+    <string name="mo_space_expired">Sesi Game Space habis · buka Game Space lagi</string>
+    <string name="pr_adb_connected">Tersambung</string>
+    <string name="pr_adb_no_conn">Tidak menemukan koneksi. Lakukan pairing dulu.</string>
+    <string name="pr_adb_pair_conn_fail">Pairing berhasil tapi koneksi gagal</string>
+    <string name="pr_adb_pair_fail">Pairing gagal. Periksa kode lalu coba lagi.</string>
+    <string name="pr_adb_pair_port_none">Port pairing tidak ditemukan. Pastikan \"Pair device with pairing code\" terbuka.</string>
+    <string name="pr_adb_tcp_fail">Gagal menyambung ke port %1$d</string>
+    <string name="pr_adb_tcp_ok">Tersambung lewat TCP/IP</string>
+    <string name="pr_adb_wireless_ok">Tersambung lewat Wireless</string>
+    <string name="pr_fail_prefix">Gagal: %1$s</string>
+    <string name="pr_otg_approve_usb">Setujui izin USB yang muncul di HP ini</string>
+    <string name="pr_otg_found">HP Target ditemukan. Tap Aktifkan</string>
+    <string name="pr_otg_no_host">HP ini tidak mendukung USB host (OTG)</string>
+    <string name="pr_otg_not_found">HP Target tidak ditemukan. Cek OTG adapter &amp; kabel</string>
+    <string name="pr_otg_target_deny">HP Target belum mengizinkan USB debugging</string>
+    <string name="pr_otg_target_no_dbg">HP Target terdeteksi, tapi USB debugging-nya belum aktif</string>
+    <string name="pr_otg_tcp_ready">TCP/IP aktif di HP Target. Kabel boleh dicabut</string>
+    <string name="pr_otg_usb_denied">Izin USB ditolak</string>
+</resources>

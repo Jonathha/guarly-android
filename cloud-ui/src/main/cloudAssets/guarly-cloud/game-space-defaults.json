@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "graphicsPreset": {
+    "resolutionPercent": 70,
+    "saturationTenths": 10,
+    "colorOption": 0,
+    "fpsOption": 3
+  },
+  "touchSensitivityDefault": 1.4
+}

@@ -1,0 +1,85 @@
+name: Android CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 9.3.1
+      # Mesmos componentes do workflow de release: o build Gradle precisa do
+      # NDK para compilar o Rust (`BuildRustKeyUi`) e do CMake para o código
+      # nativo do IntegrityGuard. Antes o CI contava com o que o runner
+      # trouxesse por padrão.
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platforms;android-36.1" \
+            "build-tools;36.0.0" \
+            "build-tools;36.1.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Native integrity guard host tests
+        run: sh app/src/test/cpp/run_host_test.sh
+      - name: Rust key_ui (Android targets and host tests)
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          cargo test --locked --manifest-path app/src/main/rust/key_ui/Cargo.toml
+      - name: Rust protected artifact verifier tests
+        run: cargo test --locked --manifest-path cloud-security/Cargo.toml
+      - name: Determine cloud host contract
+        run: echo "FF_CLOUD_HOST_CONTRACT=$(python3 tools/ci/cloud_release.py contract --revision HEAD)" >> "$GITHUB_ENV"
+      - name: Set up Python for cloud encryption
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install cloud module encryption dependency
+        run: python3 -m pip install --disable-pip-version-check "cryptography==50.0.0"
+      - name: Verify cloud release comparator
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 -m unittest discover -s tools/ci/tests -p 'test_cloud*.py' -v
+      - name: Build Android Debug, unit tests, Release shrinker and real protected cloud modules
+        run: gradle :app:assembleDebug :app:testDebugUnitTest :cloud-ui:testReleaseUnitTest :app:minifyReleaseWithR8 :cloud-ui:assembleCloudUiRelease :cloud-native:assembleCloudNativeRelease :cloud-security:assembleCloudSecurityRelease
+      - name: Verify real DEX packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f)
+          test "${#APKS[@]}" -eq 1
+          python3 tools/ci/cloud_release.py inspect-local-apk --apk "${APKS[0]}"
+          python3 tools/ci/cloud_release.py inspect-native-archive --archive cloud-native/build/outputs/cloud/native-features.zip --host "${APKS[0]}"
+          python3 tools/ci/cloud_release.py inspect-native-archive --module-id security-engine --archive cloud-security/build/outputs/cloud/security-engine.zip --host "${APKS[0]}"
+          python3 tools/ci/verify_cloud_layout.py --module cloud-ui/build/outputs/cloud/ui-shell.jar --host "${APKS[0]}" --host app/build/intermediates/dex/release
+          python3 tools/ci/verify_cloud_members.py --module cloud-ui/build/outputs/cloud/ui-shell.jar --host "${APKS[0]}"
+          python3 tools/ci/verify_cloud_members.py --module cloud-ui/build/outputs/cloud/ui-shell.jar --host app/build/intermediates/dex/release
+      - name: Verify protected cloud navigation
+        shell: bash
+        run: |
+          MAIN_ACTIVITY="app/src/main/java/com/example/MainActivity.kt"
+          if grep -Eq 'RemoteUiRenderer[[:space:]]*\(|MainApp[[:space:]]*\(' "$MAIN_ACTIVITY"; then
+            echo "::error::Host must not instantiate the legacy/duplicated Home implementation."
+            exit 1
+          fi
+          grep -Fq 'com.example.cloud.ui.CloudUiHost(remoteConfirmed = remoteConfirmed)' "$MAIN_ACTIVITY"
+          grep -Fq 'com.example.license.LicenseGate' "$MAIN_ACTIVITY"
+          grep -Fq 'com.example.security.IntegrityGuard.isTrusted(app)' "$MAIN_ACTIVITY"
+          echo "Verified: integrity guard and KEY gate protect the cloud UI host."

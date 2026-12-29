@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integrity_diagnostic_title">App integrity</string>
+    <string name="integrity_diagnostic_logs_hint">Copy the local diagnostic logs to share with support if you need help.</string>
+    <string name="integrity_diagnostic_retry">Try again</string>
+    <string name="integrity_diagnostic_copying">Preparing logs…</string>
+    <string name="integrity_verification_stage">License verification — step %1$d of %2$d</string>
+    <string name="integrity_verification_complete">License verified</string>
+    <string name="integrity_verification_title">Confirming your license</string>
+    <string name="integrity_verification_opening_caption">Checking your authorization…</string>
+</resources>

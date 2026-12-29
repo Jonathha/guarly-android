@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hm_playtime_hm">%1$d ชม. %2$d น.</string>
+    <string name="hm_playtime_m">%1$d น.</string>
+</resources>

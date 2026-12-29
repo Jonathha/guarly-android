@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    {
+      "id": "ui-shell",
+      "name": "Guarly: interface e funções",
+      "kind": "dex-jar",
+      "minSdk": 24,
+      "abis": [],
+      "dependencies": [
+        "native-features",
+        "security-engine"
+      ],
+      "sourcePaths": [
+        "cloud-ui/"
+      ],
+      "task": ":cloud-ui:assembleCloudUiRelease",
+      "artifact": "cloud-ui/build/outputs/cloud/ui-shell.jar"
+    },
+    {
+      "id": "native-features",
+      "name": "Guarly: motores nativos",
+      "kind": "native-zip",
+      "minSdk": 24,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "dependencies": [
+        "security-engine"
+      ],
+      "sourcePaths": [
+        "cloud-native/"
+      ],
+      "task": ":cloud-native:assembleCloudNativeRelease",
+      "artifact": "cloud-native/build/outputs/cloud/native-features.zip"
+    },
+    {
+      "id": "security-engine",
+      "name": "Guarly: validação local pós-KEY",
+      "kind": "native-zip",
+      "minSdk": 24,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "dependencies": [],
+      "sourcePaths": [
+        "cloud-security/"
+      ],
+      "task": ":cloud-security:assembleCloudSecurityRelease",
+      "artifact": "cloud-security/build/outputs/cloud/security-engine.zip"
+    }
+  ]
+}

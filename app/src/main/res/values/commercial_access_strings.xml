@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="commercial_access_pane">Guarly access</string>
+    <string name="commercial_access_plan_ended">PLAN ENDED</string>
+    <string name="commercial_access_trial_ended">TRIAL COMPLETE</string>
+    <string name="commercial_access_renew">Renew your access</string>
+    <string name="commercial_access_continue">Keep playing</string>
+    <string name="commercial_access_plan_ended_detail">Your plan has ended. Your account and credits remain saved.</string>
+    <string name="commercial_access_trial_ended_detail">Your 20 trial credits have been used. Your account remains saved.</string>
+    <string name="commercial_access_choose_duration">Choose your access duration</string>
+    <plurals name="commercial_access_day_unit">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <string name="commercial_access_unlimited">Unlimited Game Space</string>
+    <string name="commercial_access_price">Plan price</string>
+    <string name="commercial_access_plan_summary">%1$s plan · %2$s</string>
+    <string name="commercial_access_plan_description">%1$s, %2$s · Unlimited Game Space, %3$s</string>
+    <string name="commercial_access_plan_selected">%1$s, %2$s, selected</string>
+    <string name="commercial_access_discord">Continue on Discord</string>
+    <string name="commercial_access_discord_detail">The purchase is completed on Discord.</string>
+    <string name="commercial_access_discord_failed">Could not open Discord.</string>
+</resources>

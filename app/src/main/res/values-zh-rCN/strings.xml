@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">所有触控功能已关闭</string>
+    <string name="mo_fgs_channel">游戏悬浮窗</string>
+    <string name="mo_fgs_title">Guarly 悬浮窗运行中</string>
+    <string name="mo_res_notif_channel">屏幕分辨率</string>
+    <string name="mo_res_notif_revert">恢复分辨率</string>
+    <string name="mo_res_notif_title">屏幕分辨率已更改</string>
+    <string name="mo_space_expired">Game Space 会话已结束 · 请重新打开 Game Space</string>
+    <string name="pr_adb_connected">已连接</string>
+    <string name="pr_adb_no_conn">未找到连接，请先配对。</string>
+    <string name="pr_adb_pair_conn_fail">已配对，但连接失败</string>
+    <string name="pr_adb_pair_fail">配对失败，请检查配对码后重试。</string>
+    <string name="pr_adb_pair_port_none">未找到配对端口，请确认“使用配对码配对设备”已打开。</string>
+    <string name="pr_adb_tcp_fail">无法连接到端口 %1$d</string>
+    <string name="pr_adb_tcp_ok">已通过 TCP/IP 连接</string>
+    <string name="pr_adb_wireless_ok">已通过无线连接</string>
+    <string name="pr_fail_prefix">失败：%1$s</string>
+    <string name="pr_otg_approve_usb">请允许本机上显示的 USB 权限</string>
+    <string name="pr_otg_found">已找到目标手机，请点击“激活”</string>
+    <string name="pr_otg_no_host">此手机不支持 USB 主机（OTG）</string>
+    <string name="pr_otg_not_found">未找到目标手机，请检查 OTG 转接头和数据线</string>
+    <string name="pr_otg_target_deny">目标手机尚未允许 USB 调试</string>
+    <string name="pr_otg_target_no_dbg">已检测到目标手机，但其 USB 调试未开启</string>
+    <string name="pr_otg_tcp_ready">目标手机已开启 TCP/IP，可以拔掉数据线了</string>
+    <string name="pr_otg_usb_denied">USB 权限被拒绝</string>
+</resources>

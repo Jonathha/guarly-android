@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="startup_core_failed">The app engine could not start. Close and reopen Guarly.</string>
+</resources>

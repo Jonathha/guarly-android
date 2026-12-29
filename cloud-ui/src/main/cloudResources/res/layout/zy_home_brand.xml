@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="0.0dip"
+    android:paddingBottom="0.0dip"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:layout_width="fill_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="63dp"
+    android:layout_marginTop="13.0dip"
+    android:paddingStart="0.0dip"
+    android:paddingEnd="0.0dip">
+    <FrameLayout
+        android:clipChildren="false"
+        android:layout_width="62.0dip"
+        android:layout_height="62.0dip">
+        <com.example.ui.zayon.OrbView
+            android:layout_width="fill_parent"
+            android:layout_height="fill_parent" />
+        <com.example.ui.zayon.LogoMarkView
+            android:layout_gravity="center"
+            android:id="@id/home_logo"
+            android:layout_width="44.0dip"
+            android:layout_height="44.0dip"
+            app:zyGlowAlpha="0.6"
+            app:zyGlowBlur="6.0dip" />
+    </FrameLayout>
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="14.0dip">
+        <com.example.ui.zayon.ZyTextView
+            android:id="@+id/live_fragment_home_hm_tagline"
+            android:textSize="9.0sp"
+            android:textColor="@color/zy_accent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/hm_tagline"
+            android:fontFamily="@font/chakra_petch_regular"
+            android:letterSpacing="0.21" />
+        <com.example.ui.zayon.ZyTextView
+            android:textSize="29.0sp"
+            android:textColor="@color/zy_text_hi"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="0.0dip"
+            android:text="@string/app_name"
+            android:fontFamily="@font/oxanium_bold"
+            android:singleLine="true"
+            android:letterSpacing="0.06" />
+        <com.example.ui.zayon.ZyTextView
+            android:textSize="10.0sp"
+            android:textColor="@color/zy_text_dim"
+            android:id="@id/home_version"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="0.0dip"
+            android:text="v1.0.0"
+            android:fontFamily="@font/oxanium_medium"
+            app:zyHalfLeading="0.125" />
+    </LinearLayout>
+</LinearLayout>

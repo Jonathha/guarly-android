@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="st_diag_copy_logs">Copy logs</string>
+    <string name="st_diag_copying_logs">Preparing logs…</string>
+    <string name="st_diag_go_back">Back to settings</string>
+</resources>

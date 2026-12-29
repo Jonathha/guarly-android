@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="startup_integrity_slow">A verificação de integridade do app está demorando mais que o esperado.</string>
+    <string name="startup_copy_logs">Copiar logs</string>
+    <string name="startup_close">Fechar</string>
+</resources>

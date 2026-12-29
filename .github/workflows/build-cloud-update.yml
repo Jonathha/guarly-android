@@ -1,0 +1,135 @@
+name: Build & Stage Cloud Update
+run-name: Guarly Cloud ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        type: string
+        required: true
+      source_sha:
+        type: string
+        required: true
+      base_build_id:
+        type: string
+        required: true
+      base_sha:
+        type: string
+        required: true
+      base_apk_sha256:
+        type: string
+        required: true
+      host_contract:
+        type: string
+        required: true
+      base_version_code:
+        type: string
+        required: true
+      expected_generation:
+        type: string
+        required: true
+      prior_source_sha:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-cloud-release
+  cancel-in-progress: false
+
+jobs:
+  compare-and-stage:
+    if: github.repository == 'Jonathha/repo-publico' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ff-release
+    env:
+      FF_CLOUD_REQUEST_ID: ${{ inputs.request_id }}
+      FF_CLOUD_SOURCE_SHA: ${{ inputs.source_sha }}
+      FF_CLOUD_BASE_BUILD_ID: ${{ inputs.base_build_id }}
+      FF_CLOUD_BASE_SHA: ${{ inputs.base_sha }}
+      FF_CLOUD_BASE_APK_SHA256: ${{ inputs.base_apk_sha256 }}
+      FF_CLOUD_HOST_CONTRACT: ${{ inputs.host_contract }}
+      FF_CLOUD_BASE_VERSION_CODE: ${{ inputs.base_version_code }}
+      FF_CLOUD_EXPECTED_GENERATION: ${{ inputs.expected_generation }}
+      FF_CLOUD_PRIOR_SOURCE_SHA: ${{ inputs.prior_source_sha }}
+
+    steps:
+      - name: Checkout reserved immutable source
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Confirm cloud request started
+        env:
+          FF_CLOUD_CALLBACK_SECRET: ${{ secrets.FF_CLOUD_CALLBACK_SECRET || secrets.FF_BUILD_CALLBACK_SECRET }}
+        run: python3 tools/ci/cloud_release.py running
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Install module build SDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36.1" "build-tools;36.0.0" "build-tools;36.1.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Set up Rust for the host compile classpath
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Rust Android targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+
+      - name: Set up Python for cloud encryption
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install cloud module encryption dependency
+        run: python3 -m pip install --disable-pip-version-check "cryptography==50.0.0"
+
+      - name: Compare pinned revisions and stage verified modules
+        env:
+          FF_CLOUD_CALLBACK_SECRET: ${{ secrets.FF_CLOUD_CALLBACK_SECRET || secrets.FF_BUILD_CALLBACK_SECRET }}
+          FF_CLOUD_ENCRYPTION_KEY: ${{ secrets.FF_CLOUD_ENCRYPTION_KEY }}
+          FF_CLOUD_R2_ENDPOINT: ${{ vars.FF_CLOUD_R2_ENDPOINT }}
+          FF_CLOUD_R2_BUCKET_NAME: ${{ vars.FF_CLOUD_R2_BUCKET_NAME }}
+          FF_CLOUD_R2_ACCESS_KEY_ID: ${{ secrets.FF_CLOUD_R2_ACCESS_KEY_ID }}
+          FF_CLOUD_R2_SECRET_ACCESS_KEY: ${{ secrets.FF_CLOUD_R2_SECRET_ACCESS_KEY }}
+          FF_BUILD_R2_ENDPOINT: ${{ vars.FF_BUILD_R2_ENDPOINT || vars.AWS_ENDPOINT_URL_S3 }}
+          FF_BUILD_R2_BUCKET_NAME: ${{ vars.FF_BUILD_R2_BUCKET_NAME }}
+          FF_BUILD_R2_ACCESS_KEY_ID: ${{ secrets.FF_BUILD_R2_ACCESS_KEY_ID }}
+          FF_BUILD_R2_SECRET_ACCESS_KEY: ${{ secrets.FF_BUILD_R2_SECRET_ACCESS_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          # Old reserved checkout scripts do not strip the new Secret from
+          # subprocesses. They must never receive it.
+          if [[ ! -f tools/ci/cloud_encryption.py ]]; then
+            unset FF_CLOUD_ENCRYPTION_KEY
+          fi
+          python3 tools/ci/cloud_release.py build
+
+      - name: Report failed cloud update
+        if: failure()
+        env:
+          FF_CLOUD_CALLBACK_SECRET: ${{ secrets.FF_CLOUD_CALLBACK_SECRET || secrets.FF_BUILD_CALLBACK_SECRET }}
+        run: python3 tools/ci/cloud_release.py failed

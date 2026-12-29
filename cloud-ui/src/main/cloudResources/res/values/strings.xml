@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_short_name">Guarly</string>
+    <string name="title_home">Início</string>
+    <string name="title_freefire">Free Fire</string>
+    <string name="title_tweaks">Ajustes</string>
+    <string name="title_history">Histórico</string>
+    <string name="title_settings">Configurações</string>
+    <string name="optimize_now">Otimizar agora</string>
+    <string name="optimizing">Executando ajustes…</string>
+    <string name="quick_ff_mode">Modo Free Fire</string>
+    <string name="quick_advanced_tweaks">Ajustes avançados</string>
+    <string name="shizuku_connected">Conectado</string>
+    <string name="shizuku_disconnected">Desconectado</string>
+    <string name="shizuku_no_permission">Sem autorização</string>
+    <string name="shizuku_unavailable">Indisponível</string>
+    <string name="tp_fps_status_stable">STABLE</string>
+    <string name="tp_fps_status_low">LOW FPS</string>
+    <string name="tp_catalog_title">FEATURE CATALOG</string>
+    <string name="tp_catalog_added">ADDED</string>
+</resources>

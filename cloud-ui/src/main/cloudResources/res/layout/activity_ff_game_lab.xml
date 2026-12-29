@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout
+    android:id="@id/gl_root"
+    android:layout_width="fill_parent"
+    android:layout_height="fill_parent"
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <androidx.core.widget.NestedScrollView
+        android:id="@id/gl_scroll"
+        android:scrollbars="none"
+        android:layout_width="fill_parent"
+        android:layout_height="fill_parent"
+        android:overScrollMode="never">
+        <LinearLayout
+            android:orientation="vertical"
+            android:id="@id/gl_content"
+            android:paddingTop="16dp"
+            android:paddingBottom="110dp"
+            android:clipChildren="false"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/live_activity_ff_game_lab_gl_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/oxanium_medium"
+                        android:text="@string/gl_title"
+                        android:textColor="@color/zy_accent"
+                        android:textSize="14sp" />
+                    <TextView
+                        android:id="@+id/live_activity_ff_game_lab_gl_chip_test"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/chakra_petch_bold"
+                        android:text="@string/gl_chip_test"
+                        android:textColor="@color/zy_text_hi"
+                        android:textSize="27sp" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout
+                android:orientation="vertical"
+                android:id="@id/gl_test"
+                android:layout_marginTop="18dp"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content">
+                <com.example.ui.zayon.ZyBox
+                    android:padding="15.0dip"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    app:zyBg="@color/zy_accent_06"
+                    app:zyBorderColor="@color/zy_accent_20"
+                    app:zyBorderWidth="1.0dip"
+                    app:zyRadius="18dp">
+                    <LinearLayout
+                        android:orientation="vertical"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content">
+                        <LinearLayout
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content">
+                            <ImageView
+                                android:layout_width="18.0dip"
+                                android:layout_height="18.0dip"
+                                android:src="@drawable/ic_smartphone"
+                                android:tint="@color/zy_accent"
+                                android:importantForAccessibility="no" />
+                            <com.example.ui.zayon.ZyTextView
+                                android:id="@+id/live_activity_ff_game_lab_gl_this_screen"
+                                android:textSize="13.0sp"
+                                android:textColor="@color/zy_text_hi"
+                                android:layout_width="0.0dip"
+                                android:layout_height="wrap_content"
+                                android:text="@string/gl_this_screen"
+                                android:layout_weight="1.0"
+                                android:fontFamily="@font/chakra_petch_semibold"
+                                android:layout_marginStart="8.0dip" />
+                            <com.example.ui.zayon.ZyTextView
+                                android:textSize="13sp"
+                                android:textColor="@color/zy_text_soft"
+                                android:id="@id/gl_model"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1.0"
+                                android:gravity="end"
+                                android:fontFamily="@font/oxanium_medium"
+                                android:layout_marginStart="8.0dip" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:orientation="horizontal"
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10.0dip">
+                            <include
+                                android:id="@id/gl_spec_hz"
+                                android:layout_width="0.0dip"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1.0"
+                                layout="@layout/item_gl_spec" />
+                            <include
+                                android:id="@id/gl_spec_samp"
+                                android:layout_width="0.0dip"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1.0"
+                                android:layout_marginStart="8.0dip"
+                                layout="@layout/item_gl_spec" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:orientation="horizontal"
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8.0dip">
+                            <include
+                                android:id="@id/gl_spec_fingers"
+                                android:layout_width="0.0dip"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1.0"
+                                layout="@layout/item_gl_spec" />
+                            <include
+                                android:id="@id/gl_spec_res"
+                                android:layout_width="0.0dip"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1.0"
+                                android:layout_marginStart="8.0dip"
+                                layout="@layout/item_gl_spec" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.example.ui.zayon.ZyBox>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:gravity="center_vertical">
+                    <TextView
+                        android:id="@+id/live_activity_ff_game_lab_gl_screen_tests"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/chakra_petch_bold"
+                        android:text="@string/gl_screen_tests"
+                        android:textColor="@color/zy_text_hi"
+                        android:textSize="15sp" />
+                    <TextView
+                        android:id="@+id/ff_lab_count"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="end"
+                        android:fontFamily="@font/chakra_petch_semibold"
+                        android:textColor="@color/zy_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+                <ProgressBar
+                    android:id="@+id/ff_lab_progress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="12dp"
+                    android:layout_marginVertical="6dp"
+                    android:progressTint="@color/zy_accent"
+                    android:progressBackgroundTint="@color/zy_white_07" />
+                <TextView
+                    android:id="@+id/live_activity_ff_game_lab_ff_test_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:text="@string/ff_test_hint"
+                    android:textColor="@color/zy_text_mute"
+                    android:textSize="13sp" />
+                <include
+                    android:id="@id/gl_t_grid"
+                    layout="@layout/item_gl_test" />
+                <include
+                    android:id="@id/gl_t_ghost"
+                    layout="@layout/item_gl_test" />
+                <include
+                    android:id="@id/gl_t_multi"
+                    layout="@layout/item_gl_test" />
+                <include
+                    android:id="@id/gl_t_samp"
+                    layout="@layout/item_gl_test" />
+                <include
+                    android:id="@id/gl_t_jit"
+                    layout="@layout/item_gl_test" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</FrameLayout>

@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">Todos os recursos de toque desligados</string>
+    <string name="mo_fgs_channel">Overlay do jogo</string>
+    <string name="mo_fgs_title">Overlay Guarly ativo</string>
+    <string name="mo_res_notif_channel">Resolução da tela</string>
+    <string name="mo_res_notif_revert">Restaurar resolução</string>
+    <string name="mo_res_notif_title">Resolução da tela alterada</string>
+    <string name="mo_space_expired">Sessão do Game Space encerrada · abra o Game Space de novo</string>
+    <string name="pr_adb_connected">Conectado</string>
+    <string name="pr_adb_no_conn">Nenhuma conexão encontrada. Faça o pareamento primeiro.</string>
+    <string name="pr_adb_pair_conn_fail">Pareado, mas a conexão falhou</string>
+    <string name="pr_adb_pair_fail">Falha no pareamento. Confira o código e tente de novo.</string>
+    <string name="pr_adb_pair_port_none">Porta de pareamento não encontrada. Verifique se \"Parear o dispositivo com um código de pareamento\" está aberto.</string>
+    <string name="pr_adb_tcp_fail">Falha ao conectar na porta %1$d</string>
+    <string name="pr_adb_tcp_ok">Conectado via TCP/IP</string>
+    <string name="pr_adb_wireless_ok">Conectado sem fio</string>
+    <string name="pr_fail_prefix">Falha: %1$s</string>
+    <string name="pr_otg_approve_usb">Aprove a permissão USB que aparece neste celular</string>
+    <string name="pr_otg_found">Celular Alvo encontrado. Toque em Ativar</string>
+    <string name="pr_otg_no_host">Este celular não suporta USB host (OTG)</string>
+    <string name="pr_otg_not_found">Celular Alvo não encontrado. Confira o adaptador OTG e o cabo</string>
+    <string name="pr_otg_target_deny">O celular Alvo ainda não permitiu a depuração USB</string>
+    <string name="pr_otg_target_no_dbg">Celular Alvo detectado, mas a depuração USB dele está desligada</string>
+    <string name="pr_otg_tcp_ready">TCP/IP ligado no celular Alvo. Já pode desconectar o cabo</string>
+    <string name="pr_otg_usb_denied">Permissão USB negada</string>
+    <string name="st_logs_copied">Logs copiados</string>
+    <string name="st_logs_copied_truncated">Logs mais recentes copiados</string>
+    <string name="st_logs_copy_failed">Não foi possível copiar os logs</string>
+    <string name="st_logs_empty">Nenhum log registrado ainda</string>
+    <string name="gs_session_unconfirmed">Sessão não confirmada. Tente novamente.</string>
+    <string name="gs_overlay_required">Permita a sobreposição para abrir o Game Space.</string>
+    <string name="gs_open_failed">O Android não conseguiu abrir o Game Space.</string>
+    <string name="gs_integrity_failed">Não foi possível confirmar a integridade do app. Acesso bloqueado.</string>
+</resources>

@@ -1,0 +1,252 @@
+name: Build & Sign APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        type: string
+        description: 'ID obrigatório da reserva criada pelo painel'
+        required: true
+      version_code:
+        type: string
+        description: 'Código da versão reservado pelo painel'
+        required: true
+      version_name:
+        type: string
+        description: 'Nome da versão reservado pelo painel'
+        required: true
+      ob_name:
+        type: string
+        description: 'Nome da OB embutido nas bibliotecas nativas (opcional, até 50 caracteres)'
+      run_emulator:
+        type: boolean
+        description: 'Instalar e abrir o APK verificado no emulador Android'
+        default: false
+      run_tests:
+        type: boolean
+        description: 'Executar testes JVM do app e dos módulos em Nuvem'
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-apk-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ff-release
+    if: github.repository == 'Jonathha/repo-publico' && github.ref == 'refs/heads/main'
+    env:
+      BUILD_ID: ${{ inputs.build_id }}
+      RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+      RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+      RELEASE_OB_NAME: ${{ inputs.ob_name }}
+
+    steps:
+      - name: Checkout app repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Determine cloud host contract
+        run: echo "FF_CLOUD_HOST_CONTRACT=$(python3 tools/ci/cloud_release.py contract --revision HEAD)" >> "$GITHUB_ENV"
+
+      - name: Report build start to panel
+        env:
+          FF_BUILD_CALLBACK_SECRET: ${{ secrets.FF_BUILD_CALLBACK_SECRET }}
+        run: python3 tools/ci/stage-release-apk.py running
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Check release request and keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$BUILD_ID" ]] && ! [[ "$BUILD_ID" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$ ]]; then
+            echo "::error::ID da reserva inválido."
+            exit 1
+          fi
+          if [[ -n "$BUILD_ID" || -n "$RELEASE_VERSION_CODE" || -n "$RELEASE_VERSION_NAME" ]]; then
+            if ! [[ "$RELEASE_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]] || (( RELEASE_VERSION_CODE > 2100000000 )); then
+              echo "::error::O código da versão informado é inválido."
+              exit 1
+            fi
+            if ! [[ "$RELEASE_VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$ ]]; then
+              echo "::error::O nome da versão informado é inválido."
+              exit 1
+            fi
+          fi
+          python3 tools/ci/release_ob.py
+          bash tools/ci/prepare-release-signing.sh
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platforms;android-36.1" \
+            "build-tools;36.0.0" \
+            "build-tools;36.1.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Rust Android targets
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+
+      - name: Build signed release APK
+        env:
+          RUN_TESTS: ${{ inputs.run_tests }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ "$RUN_TESTS" == true ]]; then
+            gradle --no-daemon :app:testDebugUnitTest :cloud-ui:testReleaseUnitTest
+          fi
+          gradle --no-daemon :app:assembleRelease
+
+      - name: Verify official APK signature and extract version
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one release APK; found ${#APKS[@]}"
+            exit 1
+          fi
+          APK_PATH="${APKS[0]}"
+          APKSIGNER_JAR="$ANDROID_SDK_ROOT/build-tools/36.0.0/lib/apksigner.jar"
+          AAPT2="$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt2"
+          test -f "$APKSIGNER_JAR"
+          test -x "$AAPT2"
+
+          ACTUAL_CERT="$(java --class-path "$APKSIGNER_JAR" tools/ci/VerifyReleaseApk.java "$APK_PATH")"
+          [[ "$ACTUAL_CERT" =~ ^[A-F0-9]{64}$ ]] || { echo "::error::Verificação do certificado APK falhou"; exit 1; }
+          EXPECTED_CERT="$(tr -d '[:space:]:' < keys/signing/release-signing-certificate.sha256 | tr '[:lower:]' '[:upper:]')"
+          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+            echo "::error::APK certificate mismatch. Expected $EXPECTED_CERT; got ${ACTUAL_CERT:-not found}"
+            exit 1
+          fi
+
+          APK_BADGING="$("$AAPT2" dump badging "$APK_PATH")"
+          BADGING="$(grep '^package:' <<< "$APK_BADGING")"
+          PACKAGE="$(sed -n "s/^package: name='\([^']*\)'.*/\\1/p" <<< "$BADGING")"
+          VERSION_CODE="$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\\1/p" <<< "$BADGING")"
+          VERSION_NAME="$(sed -n "s/.*versionName='\([^']*\)'.*/\\1/p" <<< "$BADGING")"
+          if [ "$PACKAGE" != "com.jonathha.ffgameoptimizer" ] || [ -z "$VERSION_CODE" ] || [ -z "$VERSION_NAME" ]; then
+            echo "::error::Unexpected APK metadata: package=$PACKAGE versionCode=$VERSION_CODE versionName=$VERSION_NAME"
+            exit 1
+          fi
+          if [[ -n "$RELEASE_VERSION_CODE" ]] && [[ "$VERSION_CODE" != "$RELEASE_VERSION_CODE" || "$VERSION_NAME" != "$RELEASE_VERSION_NAME" ]]; then
+            echo "::error::Versão do APK não corresponde à versão solicitada."
+            exit 1
+          fi
+          python3 tools/ci/release_ob.py --apk "$APK_PATH"
+          echo "path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=${ACTUAL_CERT,,}" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$APK_PATH" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=$(stat -c %s "$APK_PATH")" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test verified APK on Android 35
+        if: inputs.run_emulator
+        timeout-minutes: 15
+        env:
+          APK_PATH: ${{ steps.apk.outputs.path }}
+        run: bash tools/ci/emulator-smoke.sh
+
+      - name: Set up Python for cloud encryption
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install cloud module encryption dependency
+        run: python3 -m pip install --disable-pip-version-check "cryptography==50.0.0"
+
+      - name: Stage complete baseline cloud modules
+        env:
+          RUN_TESTS: ${{ inputs.run_tests }}
+          FF_CLOUD_ENCRYPTION_KEY: ${{ secrets.FF_CLOUD_ENCRYPTION_KEY }}
+          FF_CLOUD_R2_ENDPOINT: ${{ vars.FF_CLOUD_R2_ENDPOINT }}
+          FF_CLOUD_R2_BUCKET_NAME: ${{ vars.FF_CLOUD_R2_BUCKET_NAME }}
+          FF_CLOUD_R2_ACCESS_KEY_ID: ${{ secrets.FF_CLOUD_R2_ACCESS_KEY_ID }}
+          FF_CLOUD_R2_SECRET_ACCESS_KEY: ${{ secrets.FF_CLOUD_R2_SECRET_ACCESS_KEY }}
+          FF_BUILD_R2_ENDPOINT: ${{ vars.FF_BUILD_R2_ENDPOINT || vars.AWS_ENDPOINT_URL_S3 }}
+          FF_BUILD_R2_BUCKET_NAME: ${{ vars.FF_BUILD_R2_BUCKET_NAME }}
+          FF_BUILD_R2_ACCESS_KEY_ID: ${{ secrets.FF_BUILD_R2_ACCESS_KEY_ID }}
+          FF_BUILD_R2_SECRET_ACCESS_KEY: ${{ secrets.FF_BUILD_R2_SECRET_ACCESS_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          APK_SHA256: ${{ steps.apk.outputs.sha256 }}
+          APK_CERT_SHA256: ${{ steps.apk.outputs.cert_sha256 }}
+          APK_SIZE_BYTES: ${{ steps.apk.outputs.size_bytes }}
+          APK_PATH: ${{ steps.apk.outputs.path }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$RUN_TESTS" == false ]]; then
+            args+=(--skip-tests)
+          fi
+          python3 tools/ci/cloud_release.py baseline --output "$RUNNER_TEMP/guarly-cloud-baseline.json" "${args[@]}"
+
+      - name: Stage verified APK in private FF R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.FF_BUILD_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.FF_BUILD_R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ vars.FF_BUILD_R2_ENDPOINT || vars.AWS_ENDPOINT_URL_S3 }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_APK_BUCKET_NAME: ${{ vars.FF_BUILD_R2_BUCKET_NAME }}
+          FF_BUILD_CALLBACK_SECRET: ${{ secrets.FF_BUILD_CALLBACK_SECRET }}
+          APK_PATH: ${{ steps.apk.outputs.path }}
+          APK_SHA256: ${{ steps.apk.outputs.sha256 }}
+          APK_CERT_SHA256: ${{ steps.apk.outputs.cert_sha256 }}
+          APK_SIZE_BYTES: ${{ steps.apk.outputs.size_bytes }}
+          FF_CLOUD_BASELINE_PATH: ${{ runner.temp }}/guarly-cloud-baseline.json
+        run: python3 tools/ci/stage-release-apk.py ready
+
+      - name: Report failed compilation to panel
+        if: failure() && inputs.build_id != ''
+        env:
+          FF_BUILD_CALLBACK_SECRET: ${{ secrets.FF_BUILD_CALLBACK_SECRET }}
+        run: python3 tools/ci/stage-release-apk.py failed
+
+      - name: Remove temporary release keystore
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${KEYSTORE_PATH:-}" && "$KEYSTORE_PATH" == "$RUNNER_TEMP"/ff-release-signing.*/release.keystore ]]; then
+            rm -f -- "$KEYSTORE_PATH"
+            rmdir -- "$(dirname -- "$KEYSTORE_PATH")"
+          fi

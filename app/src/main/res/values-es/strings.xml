@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">Todas las funciones táctiles desactivadas</string>
+    <string name="mo_fgs_channel">Overlay de juego</string>
+    <string name="mo_fgs_title">Overlay de Guarly activo</string>
+    <string name="mo_res_notif_channel">Resolución de pantalla</string>
+    <string name="mo_res_notif_revert">Restaurar resolución</string>
+    <string name="mo_res_notif_title">Resolución de pantalla cambiada</string>
+    <string name="mo_space_expired">Sesión de Game Space terminada · abre Game Space otra vez</string>
+    <string name="pr_adb_connected">Conectado</string>
+    <string name="pr_adb_no_conn">No se encontró ninguna conexión. Vincula primero.</string>
+    <string name="pr_adb_pair_conn_fail">Vinculado, pero la conexión falló</string>
+    <string name="pr_adb_pair_fail">La vinculación falló. Revisa el código e inténtalo de nuevo.</string>
+    <string name="pr_adb_pair_port_none">No se encontró el puerto de vinculación. Asegúrate de que \"Vincular dispositivo con código de vinculación\" esté abierto.</string>
+    <string name="pr_adb_tcp_fail">No se pudo conectar al puerto %1$d</string>
+    <string name="pr_adb_tcp_ok">Conectado por TCP/IP</string>
+    <string name="pr_adb_wireless_ok">Conectado de forma inalámbrica</string>
+    <string name="pr_fail_prefix">Error: %1$s</string>
+    <string name="pr_otg_approve_usb">Acepta el permiso USB que aparece en este teléfono</string>
+    <string name="pr_otg_found">Teléfono Destino encontrado. Toca Activar</string>
+    <string name="pr_otg_no_host">Este teléfono no admite USB host (OTG)</string>
+    <string name="pr_otg_not_found">No se encontró el teléfono Destino. Revisa el adaptador OTG y el cable</string>
+    <string name="pr_otg_target_deny">El teléfono Destino aún no permitió la depuración USB</string>
+    <string name="pr_otg_target_no_dbg">Teléfono Destino detectado, pero su depuración USB está desactivada</string>
+    <string name="pr_otg_tcp_ready">TCP/IP activo en el teléfono Destino. Ya puedes desconectar el cable</string>
+    <string name="pr_otg_usb_denied">Permiso USB denegado</string>
+</resources>

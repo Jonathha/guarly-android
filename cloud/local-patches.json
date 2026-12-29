@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "slots": [
+    {
+      "id": "key-ui",
+      "kind": "native-so",
+      "artifact": "libkey_ui.so",
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "sourcePaths": [
+        "app/src/main/rust/key_ui/src/ui.rs",
+        "app/src/main/rust/key_ui/src/ui/"
+      ],
+      "task": ":app:stripReleaseDebugSymbols",
+      "apkEntry": "lib/{abi}/libkey_ui.so",
+      "hostPaths": [
+        "app/src/main/rust/key_ui/src/draw.rs",
+        "app/src/main/rust/key_ui/src/ui/constants.rs"
+      ]
+    },
+    {
+      "id": "update-body-font",
+      "kind": "data",
+      "artifact": "chakra_petch_semibold.ttf",
+      "abis": [
+        "any"
+      ],
+      "sourcePaths": [
+        "app/src/main/res/font/chakra_petch_semibold.ttf"
+      ],
+      "task": null,
+      "apkEntry": "font/chakra_petch_semibold",
+      "hostPaths": []
+    },
+    {
+      "id": "update-heading-font",
+      "kind": "data",
+      "artifact": "oxanium_bold.ttf",
+      "abis": [
+        "any"
+      ],
+      "sourcePaths": [
+        "app/src/main/res/font/oxanium_bold.ttf"
+      ],
+      "task": null,
+      "apkEntry": "font/oxanium_bold",
+      "hostPaths": []
+    },
+    {
+      "id": "startup-presentation",
+      "kind": "data",
+      "artifact": "startup-presentation.json",
+      "abis": [
+        "any"
+      ],
+      "sourcePaths": [
+        "app/src/main/assets/guarly-local/startup-presentation.json"
+      ],
+      "task": null,
+      "apkEntry": "assets/guarly-local/startup-presentation.json",
+      "hostPaths": []
+    },
+    {
+      "id": "integrity-signals",
+      "kind": "data",
+      "artifact": "integrity-signals.json",
+      "abis": [
+        "any"
+      ],
+      "sourcePaths": [
+        "app/src/main/assets/guarly-local/integrity-signals.json"
+      ],
+      "task": null,
+      "apkEntry": "assets/guarly-local/integrity-signals.json",
+      "hostPaths": []
+    }
+  ]
+}

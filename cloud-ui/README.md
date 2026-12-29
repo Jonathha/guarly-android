@@ -1,0 +1,9 @@
+# Nuvem — interface e funcionalidades
+
+Este projeto reúne a implementação compilada e baixável das telas e funcionalidades compatíveis. As classes reais ficam em `src/main/java`; os recursos visuais compatíveis, inclusive os XML das telas, em `src/main/cloudResources/res`; os dados declarativos em `src/main/cloudAssets/guarly-cloud`. O APK base não inclui cópias dos layouts dessas telas. A navegação, os destinos novos, seus estados e os botões são responsabilidade desta área.
+
+O código usa as interfaces da OB e o runtime compartilhado. Não implemente outra rotina de download dentro de uma tela; o coordenador da base verifica e ativa uma única geração. A tarefa `:cloud-ui:assembleCloudUiRelease` gera o módulo que o painel atualiza. Antes do DEX, `:cloud-ui:packageCloudUiResourcesRelease` compila os recursos reais com AAPT2, gera o `R` do módulo e empacota `guarly-cloud/resources/ui-resources.apk` dentro do JAR verificado. A ligação preserva os IDs dos recursos efetivamente compartilhados com a OB; os demais pertencem ao módulo. A apresentação usa um contexto de recursos próprio da geração ativa, sem substituir globalmente os recursos do aplicativo instalado. O registro em `cloud/modules.json` associa fontes, tarefa e dependências ao nome do módulo.
+
+O pacote pode conter várias telas e funções; a publicação compara as fontes rastreadas e o SHA-256 do artefato compilado, não envia Java/XML bruto. Uma biblioteca externa nova precisa existir no runtime instalado ou ser compilada como dependência baixável registrada em `cloud/modules.json`. Não basta declarar uma dependência Gradle se ela não estará presente em execução.
+
+Para alterações puramente compatíveis, mantendo o contrato instalado, não há nova OB. Alterações em componentes manifestos, permissões nativas ou APIs instaladas devem justificar uma OB. Confira o APK de verdade e o módulo produzido antes de aprovar uma migração.

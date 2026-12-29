@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "rootArtifacts": [
+    "/system/bin/su",
+    "/system/xbin/su",
+    "/sbin/su",
+    "/vendor/bin/su",
+    "/product/bin/su",
+    "/system/xbin/daemonsu",
+    "/system/app/Superuser.apk",
+    "/data/adb/magisk",
+    "/data/adb/ksu",
+    "/data/adb/ap",
+    "/sbin/.magisk"
+  ]
+}

@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="gl_map_all_off">All touch features off</string>
+    <string name="st_logs_copied">Logs copied</string>
+    <string name="st_logs_copied_truncated">Latest logs copied</string>
+    <string name="st_logs_copy_failed">Could not copy logs</string>
+    <string name="st_logs_empty">No logs recorded yet</string>
+    <!-- Bloco pr_* (PrivilegeManager / ADB / OTG), copiado de APP-Guarly res/values/strings.xml. -->
+    <string name="pr_adb_connected">Connected</string>
+    <string name="pr_adb_no_conn">No connection found. Pair first.</string>
+    <string name="pr_adb_pair_conn_fail">Paired, but the connection failed</string>
+    <string name="pr_adb_pair_fail">Pairing failed. Check the code and try again.</string>
+    <string name="pr_adb_pair_port_none">Pairing port not found. Make sure \"Pair device with pairing code\" is open.</string>
+    <string name="pr_adb_tcp_fail">Failed to connect to port %1$d</string>
+    <string name="pr_adb_tcp_ok">Connected via TCP/IP</string>
+    <string name="pr_adb_wireless_ok">Connected via Wireless</string>
+    <string name="pr_fail_prefix">Failed: %1$s</string>
+    <string name="pr_otg_approve_usb">Approve the USB permission shown on this phone</string>
+    <string name="pr_otg_found">Target phone found. Tap Activate</string>
+    <string name="pr_otg_no_host">"This phone doesn't support USB host (OTG)"</string>
+    <string name="pr_otg_not_found">Target phone not found. Check the OTG adapter &amp; cable</string>
+    <string name="pr_otg_target_deny">"Target phone hasn't allowed USB debugging yet"</string>
+    <string name="pr_otg_target_no_dbg">Target phone detected, but its USB debugging is off</string>
+    <string name="pr_otg_tcp_ready">TCP/IP is on for the target phone. You can unplug the cable</string>
+    <string name="pr_otg_usb_denied">USB permission denied</string>
+    <!-- ft_f0..ft_f23: nomes das 24 features do overlay (OverlayFeatureCatalog), copiadas de APP-Guarly res/values/strings.xml. -->
+    <!-- mo_/sg_/tp_ (Game Space / xm): copiadas de APP-Guarly res/values/strings.xml. -->
+    <!-- Strings restantes copiadas da origem APP-Guarly res/values/strings.xml (408 entradas faltantes, verbatim). -->
+    <string name="mo_fgs_channel">Game overlay</string>
+    <string name="mo_fgs_title">Guarly overlay active</string>
+    <string name="mo_res_notif_channel">Screen resolution</string>
+    <string name="mo_res_notif_revert">Restore resolution</string>
+    <string name="mo_res_notif_title">Screen resolution changed</string>
+    <string name="mo_space_expired">Game Space session ended · open Game Space again</string>
+</resources>

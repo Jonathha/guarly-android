@@ -1,0 +1,3 @@
+<resources>
+    <string name="cloud_ui_unavailable">The verified interface could not be opened. Close and reopen Guarly.</string>
+</resources>

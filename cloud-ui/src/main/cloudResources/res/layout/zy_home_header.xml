@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:layout_width="fill_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="39dp">
+    <com.example.ui.zayon.ZyTextView
+        android:textSize="27.0sp"
+        android:textColor="@color/zy_text_hi"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:id="@id/home_title"
+        android:text="@string/hm_home_title"
+        android:fontFamily="@font/oxanium_bold"
+        android:letterSpacing="-0.01" />
+    <LinearLayout
+        android:gravity="end"
+        android:orientation="vertical"
+        android:layout_width="0.0dip"
+        android:layout_height="wrap_content"
+        android:layout_weight="1.0"
+        android:layout_marginStart="8.0dip">
+        <com.example.ui.zayon.ZyTextView
+            android:textSize="9.0sp"
+            android:textColor="@color/zy_text_dim"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxWidth="128dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/hm_player_id_label"
+            android:fontFamily="@font/chakra_petch_regular"
+            android:letterSpacing="0.2" />
+        <com.example.ui.zayon.ZyTextView
+            android:textSize="14.0sp"
+            android:textColor="@color/zy_text"
+            android:id="@id/home_player_id"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="middle"
+            android:maxLines="1"
+            android:layout_marginTop="1.0dip"
+            android:text="––––––––"
+            android:fontFamily="@font/oxanium_semibold"
+            app:zyHalfLeading="0.125" />
+    </LinearLayout>
+    <com.example.ui.zayon.ZyBox
+        android:layout_width="35.0dip"
+        android:layout_height="35.0dip"
+        android:layout_marginStart="9.0dip"
+        app:zyBg="@color/zy_accent_08"
+        app:zyBorderColor="@color/zy_accent_40"
+        app:zyBorderDashed="true"
+        app:zyBorderWidth="1.0dip"
+        app:zyPill="true">
+        <ImageView
+            android:layout_gravity="center"
+            android:layout_width="19.0dip"
+            android:layout_height="19.0dip"
+            android:src="@drawable/ic_person"
+            android:tint="@color/zy_accent"
+            android:importantForAccessibility="no" />
+    </com.example.ui.zayon.ZyBox>
+</LinearLayout>

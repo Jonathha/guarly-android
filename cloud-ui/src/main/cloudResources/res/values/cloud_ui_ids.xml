@@ -1,0 +1,5 @@
+<resources>
+    <item name="cloud_ui_view" type="id"/>
+    <item name="home_title" type="id"/>
+    <item name="home_add_label" type="id"/>
+</resources>
