@@ -8,7 +8,7 @@ import cloud_encryption as encryption
 
 
 ORIGIN = "https://ff-access.primeonmax.workers.dev"
-REPOSITORY = "Jonathha/repo-publico"
+REPOSITORY = "Jonathha/guarly-android"
 REGISTRY = "cloud/modules.json"
 OBJECT_PREFIX = "cloud/v1/objects/"
 HEX = re.compile(r"[a-f0-9]{64}")

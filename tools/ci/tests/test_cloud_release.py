@@ -173,7 +173,7 @@ class CompareTest(unittest.TestCase):
 
     def test_atomic_ready_fields_require_exact_staged_baseline_and_legacy_is_unchanged(self):
         root=self.repo.root
-        env={"GITHUB_REPOSITORY":"Jonathha/repo-publico","GITHUB_RUN_ID":"123",
+        env={"GITHUB_REPOSITORY":"Jonathha/guarly-android","GITHUB_RUN_ID":"123",
              "GITHUB_SHA":self.base.commit,"FF_CLOUD_HOST_CONTRACT":self.host,
              "BUILD_ID":"00000000-0000-4000-8000-000000000801","APK_SHA256":"a"*64,
              "RELEASE_VERSION_CODE":"801","FF_CLOUD_BASELINE_PATH":str(root/"baseline.json")}
