@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: ff-release
-    if: github.repository == 'Jonathha/repo-publico' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Jonathha/guarly-android' && github.ref == 'refs/heads/main'
     env:
       BUILD_ID: ${{ inputs.build_id }}
       RELEASE_VERSION_CODE: ${{ inputs.version_code }}

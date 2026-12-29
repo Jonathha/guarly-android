@@ -54,7 +54,7 @@ def main(phase):
         or not re.fullmatch(r"[1-9][0-9]{0,15}", run_id)
         or not re.fullmatch(r"[a-f0-9]{40}", revision)
         or len(secret) < 32
-        or os.environ["GITHUB_REPOSITORY"] != "Jonathha/repo-publico"
+        or os.environ["GITHUB_REPOSITORY"] != "Jonathha/guarly-android"
     ):
         raise ValueError("Invalid build callback configuration")
     version = int(os.environ["RELEASE_VERSION_CODE"])
