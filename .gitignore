@@ -1,0 +1,42 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.env
+debug.keystore
+*.jks
+*.keystore
+keystore.properties
+*.base64
+
+# Rust (interfaces de KEY/verificação): artefatos de build
+app/src/main/rust/key_ui/target/
+app/src/main/jniLibs/
+
+# Cópias locais de APKs gerados
+/.build-outputs/
+
+# Local instrumented cloud-render proof fixtures; generated from real DEX builds.
+app/src/androidTest/assets/cloud-proof/*.jar
+
+/cloud-ui/build/
+/cloud-*/build/
+
+# Python CI tool bytecode
+__pycache__/
+*.pyc
+
+# Rust do módulo protegido de validação pós-KEY; não entra no APK.
+/cloud-security/target/
