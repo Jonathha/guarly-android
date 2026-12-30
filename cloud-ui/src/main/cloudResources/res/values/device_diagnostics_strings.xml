@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gl_spec_thermal">THERMAL STATUS</string>
+    <string name="gl_spec_power">BATTERY SAVER</string>
+    <string name="gl_spec_network">INTERNET</string>
+    <string name="gl_spec_dns">PRIVATE DNS</string>
+    <string name="gl_status_idle">No alert</string>
+    <string name="gl_status_light">Light</string>
+    <string name="gl_status_moderate">Moderate</string>
+    <string name="gl_status_severe">Severe</string>
+    <string name="gl_status_critical">Critical</string>
+    <string name="gl_status_emergency">Emergency</string>
+    <string name="gl_status_shutdown">Shutdown</string>
+    <string name="gl_status_on">Active</string>
+    <string name="gl_status_off">Inactive</string>
+    <string name="gl_status_validated">Validated</string>
+    <string name="gl_status_portal">Sign-in needed</string>
+    <string name="gl_status_unvalidated">Not validated</string>
+    <string name="gl_status_no_network">No network</string>
+</resources>

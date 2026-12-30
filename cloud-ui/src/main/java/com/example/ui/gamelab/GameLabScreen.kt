@@ -11,20 +11,37 @@ import android.widget.TextView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.example.guarly.cloud.resources.R
 import com.example.ui.zayon.RootBackgroundDrawable
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun GameLabScreen(onLaunch: (Intent) -> Unit) {
     val launch by rememberUpdatedState(onLaunch)
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val context = LocalContext.current.applicationContext
+    var status by remember { mutableStateOf<DeviceStatus?>(null) }
+    LaunchedEffect(context, lifecycle) {
+        if (lifecycle != androidx.lifecycle.Lifecycle.State.RESUMED) return@LaunchedEffect
+        while (true) {
+            status = withContext(Dispatchers.IO) { DeviceStatus.read(context) }
+            delay(5_000)
+        }
+    }
     AndroidView(
         modifier = Modifier.fillMaxSize().safeDrawingPadding(),
         factory = { hostContext ->
@@ -35,6 +52,7 @@ fun GameLabScreen(onLaunch: (Intent) -> Unit) {
         },
         update = { root ->
             if (lifecycle == androidx.lifecycle.Lifecycle.State.RESUMED) GameLab.refresh(root)
+            GameLab.renderDeviceStatus(root, status)
         }
     )
 }
@@ -119,6 +137,35 @@ private object GameLab {
         setSpec(R.id.gl_spec_res, R.string.gl_spec_res, "${mode.physicalWidth} × ${mode.physicalHeight}")
         setSpec(R.id.gl_spec_samp, R.string.gl_spec_sampling, native.getString("samp_v", null))
         setSpec(R.id.gl_spec_fingers, R.string.gl_spec_fingers, native.getInt("multi_n", 0).takeIf { it > 0 }?.toString())
+    }
+
+    fun renderDeviceStatus(root: View, status: DeviceStatus?) = with(root) {
+        val thermal = when (status?.thermal) {
+            DeviceStatusPolicy.Thermal.NONE -> R.string.gl_status_idle
+            DeviceStatusPolicy.Thermal.LIGHT -> R.string.gl_status_light
+            DeviceStatusPolicy.Thermal.MODERATE -> R.string.gl_status_moderate
+            DeviceStatusPolicy.Thermal.SEVERE -> R.string.gl_status_severe
+            DeviceStatusPolicy.Thermal.CRITICAL -> R.string.gl_status_critical
+            DeviceStatusPolicy.Thermal.EMERGENCY -> R.string.gl_status_emergency
+            DeviceStatusPolicy.Thermal.SHUTDOWN -> R.string.gl_status_shutdown
+            else -> null
+        }
+        val network = when (status?.network) {
+            DeviceStatusPolicy.Network.DISCONNECTED -> R.string.gl_status_no_network
+            DeviceStatusPolicy.Network.SIGN_IN -> R.string.gl_status_portal
+            DeviceStatusPolicy.Network.VALIDATED -> R.string.gl_status_validated
+            DeviceStatusPolicy.Network.UNVALIDATED -> R.string.gl_status_unvalidated
+            else -> null
+        }
+        fun stateLabel(value: Boolean?): String? = when (value) {
+            true -> context.getString(R.string.gl_status_on)
+            false -> context.getString(R.string.gl_status_off)
+            null -> null
+        }
+        setSpec(R.id.gl_spec_thermal, R.string.gl_spec_thermal, thermal?.let(context::getString))
+        setSpec(R.id.gl_spec_power, R.string.gl_spec_power, stateLabel(status?.batterySaver))
+        setSpec(R.id.gl_spec_network, R.string.gl_spec_network, network?.let(context::getString))
+        setSpec(R.id.gl_spec_dns, R.string.gl_spec_dns, stateLabel(status?.privateDns))
     }
 
     private fun View.setSpec(rowId: Int, label: Int, value: String?) {

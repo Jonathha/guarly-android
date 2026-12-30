@@ -136,6 +136,44 @@
                                 android:layout_marginStart="8.0dip"
                                 layout="@layout/item_gl_spec" />
                         </LinearLayout>
+                        <LinearLayout
+                            android:orientation="horizontal"
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp">
+                            <include
+                                android:id="@+id/gl_spec_thermal"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                layout="@layout/item_gl_spec" />
+                            <include
+                                android:id="@+id/gl_spec_power"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="8dp"
+                                layout="@layout/item_gl_spec" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:orientation="horizontal"
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp">
+                            <include
+                                android:id="@+id/gl_spec_network"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                layout="@layout/item_gl_spec" />
+                            <include
+                                android:id="@+id/gl_spec_dns"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="8dp"
+                                layout="@layout/item_gl_spec" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.example.ui.zayon.ZyBox>
                 <LinearLayout
