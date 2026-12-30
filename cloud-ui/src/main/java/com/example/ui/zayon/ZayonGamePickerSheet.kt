@@ -46,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import com.example.cloud.features.cloudContext
 import com.example.cloud.features.cloudColorResource
@@ -155,7 +156,7 @@ internal fun ZayonGamePickerSheet(
                 val panelHeight = panelMotion.height
                 Box(Modifier.fillMaxSize().clickable(onClick = dismiss))
                 Box(Modifier.widthIn(max = 560.dp).fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    Column(Modifier.fillMaxWidth().height(panelHeight)
+                    BoxWithConstraints(Modifier.fillMaxWidth().height(panelHeight)
                         .graphicsLayer {
                             alpha = expansion.value
                             translationY = 36.dp.toPx() * (1f - expansion.value) + panelMotion.offset.toPx()
@@ -163,106 +164,114 @@ internal fun ZayonGamePickerSheet(
                         .background(cloudColorResource(R.color.zy_panel_bg),
                             androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                         .navigationBarsPadding()) {
-                        AndroidView(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(max = panelHeight * .65f)
-                            .verticalScroll(rememberScrollState()), factory = { hostContext ->
-                val ctx = com.example.cloud.ui.CloudResources.wrap(hostContext)
-                            val content = LayoutInflater.from(ctx).inflate(R.layout.island_top, null, false).apply {
-                                findViewById<View>(R.id.island_close).setOnClickListener { dismiss() }
-                                findViewById<EditText>(R.id.island_query).setText(query)
-                                findViewById<EditText>(R.id.island_query).addTextChangedListener(object : TextWatcher {
-                                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { query = s?.toString().orEmpty() }
-                                    override fun afterTextChanged(s: Editable?) = Unit
-                                })
-                                val header = findViewById<LinearLayout>(R.id.island_header)
-                                if (!editing) (header.getChildAt(1) as? TextView)?.text = "Selecionar jogo"
-                                fun filters(id: Int, labels: List<Int>, initial: Int, change: (Int) -> Unit) {
-                                    val group = findViewById<LinearLayout>(id)
-                                    labels.forEachIndexed { i, label ->
-                                        group.addView(ZyTextView(ctx).apply {
-                                            textSize = 13f
-                                            maxLines = 1
-                                            typeface = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.chakra_petch_semibold)
-                                            setText(label)
-                                            gravity = android.view.Gravity.CENTER
-                                            setTextColor(ctx.getColor(R.color.zy_text))
-                                            alpha = if (i == initial) 1f else .55f
-                                            setOnClickListener {
-                                                change(i)
-                                                for (j in labels.indices) group.getChildAt(j).alpha = if (j == i) 1f else .55f
-                                            }
-                                        }, LinearLayout.LayoutParams(0, (38 * resources.displayMetrics.density).toInt(), 1f))
-                                    }
-                                }
-                                filters(R.id.island_types, listOf(R.string.hm_filter_all, R.string.hm_filter_game, R.string.hm_filter_app), type) { type = it }
-                                if (editing) filters(R.id.island_stats, listOf(R.string.hm_filter_added, R.string.hm_filter_not_added), status) { status = it }
-                                else findViewById<View>(R.id.island_stats).visibility = View.GONE
-                            }
-                            PickerDragRegion(ctx).apply {
-                                addView(content, android.widget.FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                            }
-                        }, update = { header ->
-                            header.motion = panelMotion
-                            header.closing = closing != null
-                            header.findViewById<TextView>(R.id.island_count).text =
-                                context.getString(R.string.hm_island_count, added.size)
-                        })
-                        Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
-                            if (apps == null) Text(
-                                com.example.cloud.features.CloudLiveLabels.text("picker.loading", "Carregando jogos…", 32),
-                                color = cloudColorResource(R.color.zy_text_hi))
-                            else if (choices.isEmpty()) {
-                                AndroidView(factory = { hostContext ->
-                val ctx = com.example.cloud.ui.CloudResources.wrap(hostContext)
-                                    LayoutInflater.from(ctx).inflate(R.layout.item_island_empty, null, false)
-                                }, update = { empty ->
-                                    val noGames = added.isEmpty() && status == 0
-                                    empty.findViewById<TextView>(R.id.island_empty_title).text = context.getString(
-                                        when {
-                                            query.isNotBlank() -> R.string.hm_empty_not_found
-                                            noGames -> R.string.hm_empty_none_added
-                                            status == 1 && type == 0 -> R.string.hm_empty_all_added
-                                            else -> R.string.hm_empty_no_apps
-                                        }
-                                    )
-                                    empty.findViewById<TextView>(R.id.island_empty_sub).text =
-                                        when {
-                                            query.isNotBlank() -> context.getString(R.string.hm_empty_no_app_named, query.trim())
-                                            noGames -> context.getString(R.string.hm_empty_sub)
-                                            else -> ""
-                                        }
-                                })
-                            } else AndroidView(modifier = Modifier.fillMaxSize(), factory = { hostContext ->
-                val ctx = com.example.cloud.ui.CloudResources.wrap(hostContext)
-                                LayoutInflater.from(ctx).inflate(R.layout.island_content, null, false).apply {
-                                    findViewById<RecyclerView>(R.id.island_list).apply {
-                                        layoutManager = LinearLayoutManager(ctx)
-                                        itemAnimator = null
-                                        adapter = IslandRows(iconScope, editing, { rowAction(it) }) { pkg ->
-                                            if (closing == null && gameLibrary.setHeroPackage(pkg)) revision++
+                        val headerLimit = PickerPanelSizing.headerLimit(maxHeight.value, editing, choices.size,
+                            LocalDensity.current.fontScale, footerCount).dp
+                        Column(Modifier.fillMaxSize()) {
+                            val headerScroll = rememberScrollState()
+                            AndroidView(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(max = headerLimit)
+                                .verticalScroll(headerScroll), factory = { hostContext ->
+                    val ctx = com.example.cloud.ui.CloudResources.wrap(hostContext)
+                                val content = LayoutInflater.from(ctx).inflate(R.layout.island_top, null, false).apply {
+                                    findViewById<View>(R.id.island_close).setOnClickListener { dismiss() }
+                                    findViewById<EditText>(R.id.island_query).setText(query)
+                                    findViewById<EditText>(R.id.island_query).addTextChangedListener(object : TextWatcher {
+                                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { query = s?.toString().orEmpty() }
+                                        override fun afterTextChanged(s: Editable?) = Unit
+                                    })
+                                    val header = findViewById<LinearLayout>(R.id.island_header)
+                                    if (!editing) (header.getChildAt(1) as? TextView)?.text = "Selecionar jogo"
+                                    fun filters(id: Int, labels: List<Int>, initial: Int, change: (Int) -> Unit) {
+                                        val group = findViewById<LinearLayout>(id)
+                                        labels.forEachIndexed { i, label ->
+                                            group.addView(ZyTextView(ctx).apply {
+                                                textSize = 13f
+                                                maxLines = 1
+                                                typeface = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.chakra_petch_semibold)
+                                                setText(label)
+                                                gravity = android.view.Gravity.CENTER
+                                                setTextColor(ctx.getColor(R.color.zy_text))
+                                                alpha = if (i == initial) 1f else .55f
+                                                setOnClickListener {
+                                                    change(i)
+                                                    for (j in labels.indices) group.getChildAt(j).alpha = if (j == i) 1f else .55f
+                                                }
+                                            }, LinearLayout.LayoutParams(0, (38 * resources.displayMetrics.density).toInt(), 1f))
                                         }
                                     }
+                                    filters(R.id.island_types, listOf(R.string.hm_filter_all, R.string.hm_filter_game, R.string.hm_filter_app), type) { type = it }
+                                    if (editing) filters(R.id.island_stats, listOf(R.string.hm_filter_added, R.string.hm_filter_not_added), status) { status = it }
+                                    else findViewById<View>(R.id.island_stats).visibility = View.GONE
                                 }
-                            }, update = { content ->
-                                val recycler = content.findViewById<RecyclerView>(R.id.island_list)
-                                (recycler.adapter as IslandRows).submit(choices, hero, added)
+                                PickerDragRegion(ctx).apply {
+                                    addView(content, android.widget.FrameLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                                }
+                            }, update = { header ->
+                                header.motion = panelMotion
+                                header.closing = closing != null
+                                // A clipped heading must scroll to expose search/filters;
+                                // the handle still drags the sheet as before.
+                                header.headingScrolls = headerScroll.maxValue in 1 until Int.MAX_VALUE
+                                header.findViewById<TextView>(R.id.island_count).text =
+                                    context.getString(R.string.hm_island_count, added.size)
                             })
-                        }
-                        if (verifying) {
-                            Text(cloudStringResource(R.string.gs_checking_token),
-                                color = cloudColorResource(R.color.zy_accent),
-                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
-                        }
-                        if (showUsageAccess) {
-                            TextButton(modifier = Modifier.align(Alignment.CenterHorizontally), onClick = { context.startActivity(PlaytimeCollector.usageAccessIntent()) }) {
-                                Text("Permitir acesso ao uso (tempo de jogo)")
+                            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
+                                if (apps == null) Text(
+                                    com.example.cloud.features.CloudLiveLabels.text("picker.loading", "Carregando jogos…", 32),
+                                    color = cloudColorResource(R.color.zy_text_hi))
+                                else if (choices.isEmpty()) {
+                                    AndroidView(factory = { hostContext ->
+                    val ctx = com.example.cloud.ui.CloudResources.wrap(hostContext)
+                                        LayoutInflater.from(ctx).inflate(R.layout.item_island_empty, null, false)
+                                    }, update = { empty ->
+                                        val noGames = added.isEmpty() && status == 0
+                                        empty.findViewById<TextView>(R.id.island_empty_title).text = context.getString(
+                                            when {
+                                                query.isNotBlank() -> R.string.hm_empty_not_found
+                                                noGames -> R.string.hm_empty_none_added
+                                                status == 1 && type == 0 -> R.string.hm_empty_all_added
+                                                else -> R.string.hm_empty_no_apps
+                                            }
+                                        )
+                                        empty.findViewById<TextView>(R.id.island_empty_sub).text =
+                                            when {
+                                                query.isNotBlank() -> context.getString(R.string.hm_empty_no_app_named, query.trim())
+                                                noGames -> context.getString(R.string.hm_empty_sub)
+                                                else -> ""
+                                            }
+                                    })
+                                } else AndroidView(modifier = Modifier.fillMaxSize(), factory = { hostContext ->
+                    val ctx = com.example.cloud.ui.CloudResources.wrap(hostContext)
+                                    LayoutInflater.from(ctx).inflate(R.layout.island_content, null, false).apply {
+                                        findViewById<RecyclerView>(R.id.island_list).apply {
+                                            layoutManager = LinearLayoutManager(ctx)
+                                            itemAnimator = null
+                                            adapter = IslandRows(iconScope, editing, { rowAction(it) }) { pkg ->
+                                                if (closing == null && gameLibrary.setHeroPackage(pkg)) revision++
+                                            }
+                                        }
+                                    }
+                                }, update = { content ->
+                                    val recycler = content.findViewById<RecyclerView>(R.id.island_list)
+                                    (recycler.adapter as IslandRows).submit(choices, hero, added)
+                                })
                             }
-                        }
-                        if (showManageLibrary) {
-                            TextButton(onClick = { close(onManageLibrary) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                                Text(com.example.cloud.features.CloudLiveLabels.text(
-                                    "picker.add_game", cloudStringResource(R.string.hm_add_game), 24))
+                            if (verifying) {
+                                Text(cloudStringResource(R.string.gs_checking_token),
+                                    color = cloudColorResource(R.color.zy_accent),
+                                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
+                            }
+                            if (showUsageAccess) {
+                                TextButton(modifier = Modifier.align(Alignment.CenterHorizontally), onClick = { context.startActivity(PlaytimeCollector.usageAccessIntent()) }) {
+                                    Text("Permitir acesso ao uso (tempo de jogo)")
+                                }
+                            }
+                            if (showManageLibrary) {
+                                TextButton(onClick = { close(onManageLibrary) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                                    Text(com.example.cloud.features.CloudLiveLabels.text(
+                                        "picker.add_game", cloudStringResource(R.string.hm_add_game), 24))
+                                }
                             }
                         }
                     }

@@ -13,20 +13,56 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Pure sizing rules. Smaller viewports (IME, landscape) keep the original full-height policy. */
+/** Sizing in logical dp; preserve a compact sheet without sacrificing its game list. */
 internal object PickerPanelSizing {
-    fun maximum(viewport: Float): Float =
-        (viewport - minOf(152f, viewport * (152f / 852f))).coerceAtLeast(0f)
+    private const val LIST_TOP = 12f
+    private const val NAVIGATION_ALLOWANCE = 48f
+
+    fun maximum(viewport: Float): Float {
+        // Reduce the top gap continuously when IME/landscape shrinks the
+        // available area; avoid a jump at a fixed screen-height threshold.
+        val topGap = minOf(112f, (viewport - 320f).coerceAtLeast(0f) * .18f)
+        return (viewport - topGap).coerceAtLeast(0f)
+    }
+
+    private fun extraScale(fontScale: Float) = (fontScale - 1f).coerceAtLeast(0f)
+
+    private fun estimatedHeader(editing: Boolean, fontScale: Float): Float =
+        (if (editing) 304f else 266f) + 42f * extraScale(fontScale)
+
+    fun rowHeight(fontScale: Float): Float = 76f + 30f * extraScale(fontScale)
+
+    private fun expectedRows(count: Int, fontScale: Float): Float =
+        if (count <= 0) 104f else minOf(count, 3) * rowHeight(fontScale)
+
+    private fun footers(footerCount: Int, fontScale: Float): Float =
+        footerCount.coerceAtLeast(0) * (56f + 20f * extraScale(fontScale))
 
     fun compact(viewport: Float, editing: Boolean, count: Int, fontScale: Float, footerCount: Int): Float {
         val max = maximum(viewport)
-        if (viewport < 540f) return max
-        // Real island_top.xml: orb, title, search and one/two 38dp filters.
-        val header = (if (editing) 286f else 248f) + 42f * (fontScale - 1f).coerceAtLeast(0f)
-        // Real item_island_app.xml: 46dp art + 22dp padding + 8dp row spacing.
-        val rows = if (count == 0) 104f else minOf(count, 3) * (76f + 30f * (fontScale - 1f).coerceAtLeast(0f))
-        val needed = header + rows + 52f + 24f + footerCount * 48f
-        return minOf(max, maxOf(needed, viewport * .50f).coerceAtMost(viewport * .66f + footerCount * 48f))
+        // Prefer room for up to three actual rows; the former 66% cap
+        // defeated the calculated requirement on smaller phones.
+        val needed = estimatedHeader(editing, fontScale) + expectedRows(count, fontScale) +
+            LIST_TOP + NAVIGATION_ALLOWANCE + footers(footerCount, fontScale)
+        return minOf(max, maxOf(needed, viewport * .50f))
+    }
+
+    /** Content height is measured after navigation insets have been consumed.
+     * On cramped displays the existing scrollable header yields space for the
+     * list, while retaining a reachable header even with the keyboard open. */
+    fun headerLimit(contentHeight: Float, editing: Boolean, count: Int,
+                    fontScale: Float, footerCount: Int): Float {
+        val available = (contentHeight - LIST_TOP - footers(footerCount, fontScale)).coerceAtLeast(0f)
+        val header = estimatedHeader(editing, fontScale)
+        val desiredList = expectedRows(count, fontScale)
+        val minHeader = minOf(96f, available * .45f)
+        val row = rowHeight(fontScale)
+        // Prefer two full rows when at least three quarters of the heading
+        // can remain visible; below that, keep one row and reachable filters.
+        val minimumRows = if (count >= 2 && available >= header * .75f + 2 * row) 2 * row else row
+        val wantedList = maxOf(minOf(minimumRows, desiredList), available - header)
+        val reserve = minOf(desiredList, wantedList, (available - minHeader).coerceAtLeast(0f))
+        return (available - reserve).coerceAtLeast(0f)
     }
 
     fun destination(expanded: Boolean, distance: Float, velocity: Float, cancelled: Boolean): Int {
