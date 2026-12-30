@@ -977,6 +977,17 @@ object CloudUpdateCoordinator {
             try {
                 val store = local(context.applicationContext).store
                 store.healthy(revisionId)
+                // First actual Home draw after Stage8. Save a presentation-only
+                // witness for this exact APK and KEY; never retain cache keys.
+                synchronized(lock) {
+                    val current = lease
+                    val selection = local
+                    if (current != null && selection != null && stage8Ready && !needsSession &&
+                        pinned?.revisionId == revisionId && valid(current) &&
+                        GameSpaceSession.ownsCurrent(current.deadline, current.revision)) {
+                        LicenseStorage.recordFinalPresentation(context.applicationContext, current.key, selection.base.apk)
+                    }
+                }
                 store.collectGarbage(pinned?.revisionId,presentationRevision)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled

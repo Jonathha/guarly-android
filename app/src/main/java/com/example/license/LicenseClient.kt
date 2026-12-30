@@ -184,15 +184,33 @@ object LicenseClient {
         context, expectedKey, expectedRevision, "Sessão recusada pelo servidor. Valide a licença novamente."
     )
 
+    /** Read-only signing proof can overlap the required-version request.
+     * It is still fetched from the Worker, and the actual returned grant is
+     * independently checked against the pinned public key. */
+    internal data class SigningPreflight(val completedAt: Long, val durationMs: Long, val error: String?) {
+        fun fresh(): Boolean = SessionPolicy.freshSigningProof(completedAt, SystemClock.elapsedRealtime())
+    }
+
+    internal fun prepareSigningPreflight(): SigningPreflight {
+        val started = SystemClock.elapsedRealtime()
+        val error = verifyWorkerSigningKey()
+        val completed = SystemClock.elapsedRealtime()
+        com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseClient.signingPreflight",
+            if (error == null) "Consulta antecipada concluída" else "Consulta antecipada sem confirmação",
+            completed - started)
+        return SigningPreflight(completed, completed - started, error)
+    }
+
     internal fun revalidateStored(
         context: Context,
         stillCurrent: () -> Boolean = { true },
-        onProgress: (Int, String) -> Unit = { _, _ -> }
+        onProgress: (Int, String) -> Unit = { _, _ -> },
+        signingPreflight: SigningPreflight? = null
     ): ActivationResult {
         val revision = GameSpaceSession.revision()
         val snapshot = LicenseStorage.snapshot(context)
             ?: return ActivationResult(false, "Nenhuma chave de licença foi salva neste dispositivo.")
-        return activateInternal(context, snapshot.key, onProgress,
+        return activateInternal(context, snapshot.key, onProgress, signingPreflight = signingPreflight,
             onDenied = { message -> invalidateCurrentSession(context, snapshot.key, revision, message) }
         ) { grant ->
             LicenseStorage.updateGrantIfCurrent(context, snapshot, grant) {
@@ -228,6 +246,7 @@ object LicenseClient {
         context: Context,
         licenseKey: String,
         onProgress: (Int, String) -> Unit,
+        signingPreflight: SigningPreflight? = null,
         onDenied: (String) -> Unit,
         updateGrant: (String) -> Boolean
     ): ActivationResult {
@@ -251,7 +270,13 @@ object LicenseClient {
         }
         return try {
             onProgress(5, "Conferindo a configuração criptográfica do servidor")
-            val signingError = verifyWorkerSigningKey()
+            val prepared = signingPreflight?.takeIf { it.error == null && it.fresh() }
+            val signingError = if (prepared != null) prepared.error else verifyWorkerSigningKey()
+            if (prepared != null) {
+                timing.add("assinaturaAntecipada=${prepared.durationMs}ms")
+                com.example.data.logs.AppLogStore.diagnostic("startup",
+                    "LicenseClient.signingPreflight", "Conferência de assinatura antecipada", prepared.durationMs)
+            }
             if (signingError == OFFLINE_MARKER) {
                 com.example.data.logs.AppLogStore.warn("license", "Validação interrompida: servidor de assinatura indisponível")
                 return ActivationResult(false, OFFLINE_MESSAGE, offline = true)

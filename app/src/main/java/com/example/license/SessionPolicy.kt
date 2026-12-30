@@ -31,6 +31,11 @@ internal object SessionPolicy {
 
     suspend fun <T> revalidate(request: () -> T): T = withContext(Dispatchers.IO) { request() }
 
+    // A proof fetched earlier in the same entry is not a permanent cached
+    // authorization and cannot be carried across process/foreground changes.
+    fun freshSigningProof(completedAt: Long, now: Long): Boolean =
+        completedAt >= 0 && now >= completedAt && now - completedAt <= 5_000L
+
     fun temporary(status: Int) = status == 408 || status == 425 || status == 429 || status >= 500
 
     fun keyDenied(status: Int, valid: Any?, code: String) =

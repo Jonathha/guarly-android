@@ -10,6 +10,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SessionPolicyTest {
+    @org.junit.Test fun preflightProofIsBoundedAndRejectsClockRollback() {
+        org.junit.Assert.assertTrue(SessionPolicy.freshSigningProof(1000, 1000))
+        org.junit.Assert.assertTrue(SessionPolicy.freshSigningProof(1000, 6000))
+        org.junit.Assert.assertFalse(SessionPolicy.freshSigningProof(1000, 6001))
+        org.junit.Assert.assertFalse(SessionPolicy.freshSigningProof(1000, 999))
+        org.junit.Assert.assertFalse(SessionPolicy.freshSigningProof(-1, 1000))
+    }
+
     @Test fun slowServerKeepsForegroundBlockedUntilRemoteConfirmation() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val release = CountDownLatch(1)
