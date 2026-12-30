@@ -14,6 +14,7 @@ import kotlin.math.abs
 internal class PickerDragRegion(context: Context) : FrameLayout(context) {
     var motion: PickerPanelMotion? = null
     var closing = false
+    var headingScrolls = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val bounds = Rect()
     private val rootLocation = IntArray(2)
@@ -33,7 +34,14 @@ internal class PickerDragRegion(context: Context) : FrameLayout(context) {
         val y = event.rawY.toInt() - rootLocation[1]
         val close = findViewById<View>(R.id.island_close)
         val header = findViewById<View>(R.id.island_header)
-        if (contains(close, x, y) || !header.getGlobalVisibleRect(bounds)) return false
+        if (contains(close, x, y)) return false
+        if (headingScrolls) {
+            val handle = findViewById<View>(R.id.island_handle)
+            if (!handle.getGlobalVisibleRect(bounds)) return false
+            val handleBottom = bounds.bottom + (12 * resources.displayMetrics.density).toInt()
+            return getGlobalVisibleRect(bounds) && bounds.contains(x, y) && y < handleBottom
+        }
+        if (!header.getGlobalVisibleRect(bounds)) return false
         val bottom = bounds.bottom
         if (!getGlobalVisibleRect(bounds)) return false
         return bounds.contains(x, y) && y < bottom
