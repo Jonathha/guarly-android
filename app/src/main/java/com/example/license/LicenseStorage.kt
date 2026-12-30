@@ -88,13 +88,27 @@ internal object LicenseStorage {
     fun readSignedGrant(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("signed_grant", null)
 
+    private fun presentationFingerprint(key: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** Only selects whether to overlap a read-only request, never grants access. */
+    @Synchronized
+    internal fun hasFinalPresentationMarker(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = snapshot(context)?.key ?: return false
+        return prefs.getString("final_presentation_key", null) ==
+            presentationFingerprint(key) &&
+            !prefs.getString("final_presentation_apk", null).isNullOrBlank()
+    }
+
     /** Marker for a local presentation only. Never a cloud or Game Space grant. */
     @Synchronized
     internal fun recordFinalPresentation(context: Context, expectedKey: String, apk: String): Boolean {
         val current = snapshot(context) ?: return false
         if (current.key != expectedKey || current.grant.isNullOrBlank()) return false
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("final_presentation_key", com.example.cloud.CloudUpdateCoordinator.keyFingerprint(expectedKey))
+            .putString("final_presentation_key", presentationFingerprint(expectedKey))
             .putString("final_presentation_apk", apk).commit()
     }
 
@@ -105,7 +119,7 @@ internal object LicenseStorage {
         return LocalEntryPolicy.matches(
             prefs.getString("final_presentation_apk", null), apk,
             prefs.getString("final_presentation_key", null),
-            com.example.cloud.CloudUpdateCoordinator.keyFingerprint(expected.key))
+            presentationFingerprint(expected.key))
     }
 
     @Synchronized
@@ -216,7 +230,7 @@ internal object LicenseStorage {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val editor = prefs.edit()
         if (prefs.getString("final_presentation_key", null) !=
-            com.example.cloud.CloudUpdateCoordinator.keyFingerprint(licenseKey)) {
+            presentationFingerprint(licenseKey)) {
             editor.remove("final_presentation_key").remove("final_presentation_apk")
         }
         editor.putString("key_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))

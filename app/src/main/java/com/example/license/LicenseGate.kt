@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -89,6 +90,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
@@ -131,6 +134,40 @@ internal class LicenseGateState : ViewModel() {
     // The earlier feature grant, if any, is retained solely for an already
     // launched game until the original signed deadline or foreground return.
     private var continuedGameGrant: LicenseClient.GrantDeadline? = null
+
+    private var signingEntry = -1L
+    private var signingCheck: Deferred<LicenseClient.SigningPreflight?>? = null
+
+    fun prepareSigningCheck(context: Context, entry: Long) {
+        if (signingEntry == entry) return
+        signingCheck?.cancel()
+        signingEntry = entry
+        signingCheck = viewModelScope.async(Dispatchers.IO) {
+            try {
+                if (LicenseStorage.hasFinalPresentationMarker(context) && isOnline(context))
+                    LicenseClient.prepareSigningPreflight()
+                else null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // An optional prefetch may fail; the normal verification still runs.
+                null
+            }
+        }
+    }
+
+    suspend fun takeSigningCheck(entry: Long): LicenseClient.SigningPreflight? {
+        if (entry != signingEntry) return null
+        val check = signingCheck ?: return null
+        signingCheck = null // one use, never reused for another activation
+        return try {
+            check.await()?.takeIf { it.fresh() && signingEntry == entry }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (!currentCoroutineContext().isActive) throw cancelled
+            null
+        }
+    }
+
 
     suspend fun acceptFresh(result: LicenseClient.ActivationResult, deadline: LicenseClient.GrantDeadline,
                             revision: Long, policyReady: () -> Boolean,
@@ -237,6 +274,7 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
         // One update-policy request for a real foreground entry; Activity
         // resumes or permission/navigation transitions are not new entries.
         if (gate.policyEntry != foregroundEntry) {
+            gate.prepareSigningCheck(context.applicationContext, foregroundEntry)
             if (foregroundEntry > 0L && updates.checked) updates.refresh(context.applicationContext, resumed = !updates.failed)
             gate.policyEntry = foregroundEntry
         }
@@ -514,8 +552,11 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
             val requestedRevision = GameSpaceSession.revision()
             val started = android.os.SystemClock.elapsedRealtime()
             com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.verifyRequest", "Consulta de validação iniciada")
+            val signingPreflight = gate.takeSigningCheck(entry)
+            if (entry != foregroundEntry) return@withLock
             val restoreResult = SessionPolicy.revalidate {
-                LicenseClient.revalidateStored(context, stillCurrent = { request.isActive })
+                LicenseClient.revalidateStored(context, stillCurrent = { request.isActive },
+                    signingPreflight = signingPreflight)
             }
             com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.verifyRequest",
                 if (restoreResult.success) "Consulta e verificação concluídas" else "Consulta encerrada sem confirmação",
