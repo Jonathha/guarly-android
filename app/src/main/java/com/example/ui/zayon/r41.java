@@ -111,35 +111,14 @@ public final class r41 {
         return null;
     }
 
-    public final void b(int i, int i2, int i3, int i4, int i5) {
-        CloudGameEffects effects = CloudGameEffects.orNull();
-        if (effects != null) effects.mapTouchGeometry(this, i, i2, i3, i4, i5);
-    }
+    public final void b(int i, int i2, int i3, int i4, int i5) { /* External input feature retired. */ }
 
     public final synchronized void c() {
         this.h++;
         ShellProcessHandle old = this.g;
-        // Keep the handle until death is observed, including when shell/close throws.
-        try {
-            e(new String[]{"1 1 1 0 1 0"});
-            if (old == null) return;
-            try {
-                Thread.sleep(100L);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-            if (old.alive()) old.close();
-        } finally {
-            if (old != null) {
-                try {
-                    if (!old.alive() && this.g == old) this.g = null;
-                } catch (RuntimeException uncertain) {
-                    // Not being able to query a process is not proof it has stopped.
-                    this.g = old;
-                    throw uncertain;
-                }
-            }
-        }
+        if (old == null) return;
+        try { if (old.alive()) old.close(); }
+        finally { if (!old.alive() && this.g == old) this.g = null; }
     }
 
     // Presentation reads only cached evidence; the explicit refresh is
@@ -164,56 +143,19 @@ public final class r41 {
         }
     }
 
-    public void disableManualTouch() {
-        this.manualTouch.update(false, 1f, 1f, 0, 1, .5f, .5f, .5f, .5f, false);
-    }
+    public void disableManualTouch() { this.manualTouch.close(); }
 
-    public void updateManualTouch(TouchSensitivityState state, long generation, boolean stopLegacy) {
-        CloudGameEffects effects = CloudGameEffects.orNull();
-        if (effects != null) effects.updateManualTouch(this, state, generation, stopLegacy);
-        else disableManualTouch();
-    }
+    public void updateManualTouch(TouchSensitivityState state, long generation, boolean stopLegacy) { /* External input feature retired. */ }
 
-    public boolean publishManualTouch(long generation, Runnable update) {
-        return ManualTouchPublication.ifCurrent(this.touchGeneration, generation,
-                () -> !this.p && this.manualMode, update);
-    }
+    public boolean publishManualTouch(long generation, Runnable update) { return false; }
 
-    public final void d() {
-        CloudGameEffects effects = CloudGameEffects.orNull();
-        if (effects != null) effects.updateTouch(this);
-        else stopEffectsWithoutModule();
-    }
+    public final void d() { /* External input feature retired. */ }
 
-    public void dispatchUpdate(String[] lines, boolean active, long generation) {
-        CloudGameEffects effects = CloudGameEffects.orNull();
-        if (effects != null) effects.dispatchTouchUpdate(this, lines, active, generation);
-        else stopEffectsWithoutModule();
-    }
+    public void dispatchUpdate(String[] lines, boolean active, long generation) { /* External input feature retired. */ }
 
-    public final boolean e(String[] strArr) {
-        StringBuilder sb = new StringBuilder("printf '%s\\n'");
-        for (String str : strArr) {
-            sb.append(" '");
-            sb.append(str);
-            sb.append('\'');
-        }
-        sb.append(" > ");
-        sb.append(H);
-        String string = sb.toString();
-        if (string.equals(this.F)) {
-            return true;
-        }
-        if (!this.c.l(string).a()) {
-            string = null;
-        }
-        this.F = string;
-        return this.F != null;
-    }
+    public final boolean e(String[] strArr) { return false; }
     /** Transport and cancellation remain on the host even if the signed feature vanishes. */
-    public void dispatchLegacyTransport(String[] lines, boolean active) {
-        new g10(7, this, lines, active).run();
-    }
+    public void dispatchLegacyTransport(String[] lines, boolean active) { /* External input feature retired. */ }
 
     public void stopEffectsWithoutModule() {
         synchronized (this.touchGeneration) {

@@ -17,4 +17,9 @@
     <string name="gl_status_portal">Sign-in needed</string>
     <string name="gl_status_unvalidated">Not validated</string>
     <string name="gl_status_no_network">No network</string>
+    <string name="gl_safe_touch_test">Touch test</string>
+    <string name="gl_safe_sampling_test">Touch sampling</string>
+    <string name="gl_safe_network_check">Connection</string>
+    <string name="gl_safe_heat_check">Thermal status</string>
+    <string name="gl_safe_test_failed">Could not open the Guarly test</string>
 </resources>

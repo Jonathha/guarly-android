@@ -87,7 +87,7 @@ object CloudUpdateCoordinator {
             if (!runCatching { CloudStore.pruneLegacyPlaintextCaches(cloudRoot, base.apk) }.getOrDefault(false))
                 AppLogStore.warn("cloud", "Não foi possível limpar todos os artefatos locais de OBs antigas")
             return Local(base, CloudStore(File(cloudRoot, base.apk), base,
-                requireNativeFeatures = true, requireSecurityStage = true, requireDownloadProof = true,
+                requireTouchFreeFeatures = true, requireSecurityStage = true, requireDownloadProof = true,
                 requireLivePresentation = true, requireEncryption = true,
                 runtimeRoot = File(codeCache, "cloud-runtime"))).also { local = it }
         }

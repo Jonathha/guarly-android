@@ -17,4 +17,9 @@
     <string name="gl_status_portal">Requer login</string>
     <string name="gl_status_unvalidated">Não validada</string>
     <string name="gl_status_no_network">Sem rede</string>
+    <string name="gl_safe_touch_test">Teste de toque</string>
+    <string name="gl_safe_sampling_test">Amostragem</string>
+    <string name="gl_safe_network_check">Conexão</string>
+    <string name="gl_safe_heat_check">Estado térmico</string>
+    <string name="gl_safe_test_failed">Não foi possível abrir o teste do Guarly</string>
 </resources>

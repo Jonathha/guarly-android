@@ -4,7 +4,7 @@ plugins {
 
 // This project builds protected feature engines, not a library dependency of the APK.
 // Its AAR is only an intermediate packaging artifact, never distributed as an AAR.
-val nativeAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val nativeAbis = listOf("arm64-v8a")
 android {
     namespace = "com.example.cloud.nativefeatures"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -13,12 +13,6 @@ android {
     defaultConfig {
         minSdk = 24
         ndk { abiFilters += nativeAbis }
-    }
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
     }
     buildTypes { release { isMinifyEnabled = false } }
 }

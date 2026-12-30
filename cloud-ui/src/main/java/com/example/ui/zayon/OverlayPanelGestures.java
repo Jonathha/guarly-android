@@ -102,8 +102,6 @@ final class OverlayPanelGestures {
             }
         } else if (i10 < 0) {
             panel.l(true);
-        } else if (i10 == 2) {
-            panel.i(null);
         } else {
             OverlayPanelFeatureActions.activate(panel, i10);
         }

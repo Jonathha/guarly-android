@@ -246,7 +246,7 @@ internal object CloudUiRuntime {
             CloudManifest.verify(token, CloudBase(BuildConfig.CLOUD_HOST_CONTRACT, BuildConfig.VERSION_CODE,
                 LicenseClient.apkSha256(app))).also { manifest ->
                 require(manifest.revision == revision.revisionId && manifest.modules.map { it.id }.toSet() == revision.modules.keys)
-                require(manifest.hasNativeFeatures() && manifest.hasEncryptedModules()) {
+                require(manifest.hasRetiredTouchFreeFeatures() && manifest.hasSecurityStage() && manifest.hasEncryptedModules()) {
                     "Geração Nuvem sem motores protegidos."
                 }
                 require(revision.nativeModules == manifest.modules.filter { it.kind == CLOUD_NATIVE_KIND }

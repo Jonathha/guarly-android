@@ -77,9 +77,13 @@ def native_zip_entries(archive, abis, module_id=None, canonical=False, aar=False
         raise CloudError("Security engine must contain exactly its four ABI libraries")
     if module_id!=catalog.MODULE_ID and any(name.endswith("/libguarly_security.so") for name in names):
         raise CloudError("Security engine library must reside in its own cloud module")
-    if module_id=="native-features" and (not REQUIRED_FEATURE_LIBRARIES.issubset(names) or
-            any(f"lib/{abi}/{lib}" in names for abi in abis if abi!="arm64-v8a" for lib in ARM64_FEATURE_LIBRARIES)):
-        raise CloudError("Protected native feature engine output is incomplete or has unsupported ARM64-only libraries")
+    if module_id=="native-features":
+        if set(abis)=={"arm64-v8a"}:
+            if set(names)!={f"lib/arm64-v8a/{lib}" for lib in ARM64_FEATURE_LIBRARIES}:
+                raise CloudError("Retired touch engine must not appear in the ARM64 feature archive")
+        elif (not REQUIRED_FEATURE_LIBRARIES.issubset(names) or
+              any(f"lib/{abi}/{lib}" in names for abi in abis if abi!="arm64-v8a" for lib in ARM64_FEATURE_LIBRARIES)):
+            raise CloudError("Protected native feature engine output is incomplete or has unsupported ARM64-only libraries")
     return infos
 
 
