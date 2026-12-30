@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_entry_playtime">Playtime on this device</string>
+    <string name="local_entry_minutes">%1$d min</string>
+    <string name="local_entry_pending">Local data · session confirmation pending</string>
+</resources>

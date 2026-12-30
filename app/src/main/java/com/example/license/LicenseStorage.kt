@@ -88,12 +88,32 @@ internal object LicenseStorage {
     fun readSignedGrant(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("signed_grant", null)
 
+    /** Marker for a local presentation only. Never a cloud or Game Space grant. */
+    @Synchronized
+    internal fun recordFinalPresentation(context: Context, expectedKey: String, apk: String): Boolean {
+        val current = snapshot(context) ?: return false
+        if (current.key != expectedKey || current.grant.isNullOrBlank()) return false
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("final_presentation_key", com.example.cloud.CloudUpdateCoordinator.keyFingerprint(expectedKey))
+            .putString("final_presentation_apk", apk).commit()
+    }
+
+    @Synchronized
+    internal fun matchesFinalPresentation(context: Context, expected: SavedGrant, apk: String): Boolean {
+        if (snapshot(context) != expected) return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return LocalEntryPolicy.matches(
+            prefs.getString("final_presentation_apk", null), apk,
+            prefs.getString("final_presentation_key", null),
+            com.example.cloud.CloudUpdateCoordinator.keyFingerprint(expected.key))
+    }
+
     @Synchronized
     fun clearGrant(context: Context) {
         dispatchIdentity.invalidate()
         generation++
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("signed_grant").remove("grant_wall").remove("grant_elapsed")
-            .remove("grant_boot").apply()
+            .remove("grant_boot").remove("final_presentation_key").remove("final_presentation_apk").apply()
     }
 
     // A definitive denial applies to this KEY and session revision only.
@@ -193,8 +213,13 @@ internal object LicenseStorage {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(licenseKey.toByteArray(StandardCharsets.UTF_8))
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("key_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        if (prefs.getString("final_presentation_key", null) !=
+            com.example.cloud.CloudUpdateCoordinator.keyFingerprint(licenseKey)) {
+            editor.remove("final_presentation_key").remove("final_presentation_apk")
+        }
+        editor.putString("key_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString("key_data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
             .putString("signed_grant", signedGrant)
             .putLong("grant_wall", System.currentTimeMillis())

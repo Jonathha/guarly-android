@@ -1343,6 +1343,7 @@ private fun OfflineNotice(retrying: Boolean, onRetry: () -> Unit) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
     )
+    LocalEntryCard(Modifier.padding(top = 14.dp))
     Spacer(Modifier.height(14.dp))
     Text(
         text = if (retrying) "Verificando conexão..." else "Continuo sozinho assim que a rede voltar",
@@ -1399,6 +1400,7 @@ private fun NeutralOpening() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                LocalEntryCard()
                 CircularProgressIndicator(
                     modifier = Modifier.size(38.dp),
                     color = colorResource(com.example.R.color.zy_accent),
