@@ -28,6 +28,7 @@ internal object ProcessForegroundEntries : DefaultLifecycleObserver {
         val now = android.os.SystemClock.elapsedRealtime()
         val next = tracker.onStart()
         foreground = true
+        if (backgroundAt != null) com.example.data.games.ScopedPlaytime.stop()
         GameSpaceSession.onProcessForeground()
         val away = backgroundAt?.let { now - it }
         mutableEntry.value = next

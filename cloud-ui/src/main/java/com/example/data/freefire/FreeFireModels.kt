@@ -69,7 +69,9 @@ object FreeFireDetector {
             val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
             if (launchIntent != null) {
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val launchedAt = System.currentTimeMillis()
                 context.startActivity(launchIntent)
+                com.example.data.games.ScopedPlaytime.afterLaunch(context, packageName, launchedAt)
                 true
             } else {
                 false

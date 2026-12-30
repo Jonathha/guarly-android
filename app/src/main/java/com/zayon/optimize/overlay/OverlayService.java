@@ -283,6 +283,7 @@ public class OverlayService extends Service {
 
     @Override // android.app.Service
     public final void onDestroy() {
+        com.example.data.games.ScopedPlaytime.stop();
         clearGameResolutionAccess();
         String str = this.n != null ? this.n : "service_stopped";
         if (attempt != null) attempt.stopped(this, str);
@@ -464,6 +465,7 @@ public class OverlayService extends Service {
 
     @Override // android.app.Service
     public final void onTaskRemoved(Intent intent) {
+        com.example.data.games.ScopedPlaytime.stop();
         clearGameResolutionAccess();
         this.n = "task_removed";
         stopSelf();

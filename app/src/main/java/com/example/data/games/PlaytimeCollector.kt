@@ -1,7 +1,6 @@
 package com.example.data.games
 
 import android.app.AppOpsManager
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -20,7 +19,7 @@ object PlaytimeCollector {
     data class ObservedApp(
         val packageName: String,
         val label: String,
-        /** Actual reported foreground time; null when inaccessible or absent. */
+        /** Guarly-recorded foreground time; null when not measurable. */
         val playtimeMinutes: Long?,
         /** Category is available only on API 26+. */
         val category: Int?,
@@ -41,20 +40,9 @@ object PlaytimeCollector {
     fun usageAccessIntent(): Intent =
         Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** Minutos em primeiro plano do pacote; nulo sem acesso ou sem registro. */
-    fun playtimeMinutes(context: Context, packageName: String): Long? {
-        if (!hasUsageAccess(context)) return null
-        val usageStatsManager =
-            context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-                ?: return null
-        val stats = try {
-            usageStatsManager.queryAndAggregateUsageStats(0L, System.currentTimeMillis())
-        } catch (failure: RuntimeException) {
-            com.example.data.logs.AppLogStore.warn("playtime", "Consulta de tempo de uso falhou: ${failure.javaClass.simpleName}")
-            null
-        } ?: return null
-        return stats[packageName]?.totalTimeInForeground?.div(60000)
-    }
+    /** Only completed Guarly-initiated playtime intervals, stored on this device. */
+    fun playtimeMinutes(context: Context, packageName: String): Long? =
+        ScopedPlaytime.minutes(context, packageName)
 
     /** Facts, in package-manager order; only the elected presentation
      * label source differs between the Home/picker and Game Space catalogs. */
@@ -68,18 +56,8 @@ object PlaytimeCollector {
             com.example.data.logs.AppLogStore.warn("playtime", "Consulta de aplicativos lançáveis falhou: ${failure.javaClass.simpleName}")
             emptyList()
         }
-        val usageStatsManager =
-            context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-        val usageStats = if (hasUsageAccess(context) && usageStatsManager != null) {
-            try {
-                usageStatsManager.queryAndAggregateUsageStats(0L, System.currentTimeMillis())
-            } catch (failure: RuntimeException) {
-                com.example.data.logs.AppLogStore.warn("playtime", "Consulta agregada de uso falhou: ${failure.javaClass.simpleName}")
-                null
-            }
-        } else {
-            null
-        }
+        val storedTimes = ScopedPlaytime.snapshot(context)
+        val canMeasure = hasUsageAccess(context)
         val seen = HashSet<String>()
         val entries = ArrayList<ObservedApp>()
         for (info in activities) {
@@ -92,7 +70,7 @@ object PlaytimeCollector {
             } catch (_: Exception) {
                 null
             } ?: pkg
-            val minutes = usageStats?.get(pkg)?.totalTimeInForeground?.div(60000)
+            val minutes = storedTimes[pkg] ?: if (canMeasure) 0L else null
             val category = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appInfo.category else null
             val legacyGame = (appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0
             entries.add(ObservedApp(pkg, label, minutes, category, legacyGame))

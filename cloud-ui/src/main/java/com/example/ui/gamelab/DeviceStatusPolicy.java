@@ -18,15 +18,15 @@ public final class DeviceStatusPolicy {
 
     public static Thermal thermal(Integer value) {
         if (value == null) return Thermal.UNKNOWN;
-        return switch (value) {
-            case 0 -> Thermal.NONE;
-            case 1 -> Thermal.LIGHT;
-            case 2 -> Thermal.MODERATE;
-            case 3 -> Thermal.SEVERE;
-            case 4 -> Thermal.CRITICAL;
-            case 5 -> Thermal.EMERGENCY;
-            case 6 -> Thermal.SHUTDOWN;
-            default -> Thermal.UNKNOWN;
-        };
+        switch (value) {
+            case 0: return Thermal.NONE;
+            case 1: return Thermal.LIGHT;
+            case 2: return Thermal.MODERATE;
+            case 3: return Thermal.SEVERE;
+            case 4: return Thermal.CRITICAL;
+            case 5: return Thermal.EMERGENCY;
+            case 6: return Thermal.SHUTDOWN;
+            default: return Thermal.UNKNOWN;
+        }
     }
 }

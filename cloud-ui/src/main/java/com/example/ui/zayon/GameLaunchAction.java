@@ -57,11 +57,13 @@ public final class GameLaunchAction implements Runnable {
             }
         }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        long launchedAt = System.currentTimeMillis();
         try {
             activity.startActivity(launch);
         } catch (ActivityNotFoundException | SecurityException denied) {
             return;
         }
+        com.example.data.games.ScopedPlaytime.afterLaunch(activity, entry.a, launchedAt);
         if (!Settings.canDrawOverlays(activity)) return;
         Context localized = ee2.n(activity.getApplicationContext());
         Configuration configuration = new Configuration();

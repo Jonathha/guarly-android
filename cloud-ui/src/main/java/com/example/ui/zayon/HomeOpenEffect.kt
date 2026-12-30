@@ -86,7 +86,9 @@ internal sealed interface PendingOpen {
 private fun launchGame(context: Context, packageName: String) {
     val intent = context.packageManager.getLaunchIntentForPackage(packageName)
     if (intent != null) {
+        val launchedAt = System.currentTimeMillis()
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        com.example.data.games.ScopedPlaytime.afterLaunch(context, packageName, launchedAt)
     } else {
         Toast.makeText(context, "Não foi possível abrir este app", Toast.LENGTH_SHORT).show()
     }

@@ -531,6 +531,7 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
                         panel?.gameOpened()
                         GameSpaceSession.noteGameOpened(launchRevision, target)
                         check(pending.edit().putBoolean("$name:sent", true).commit())
+                        com.example.data.games.ScopedPlaytime.afterLaunch(context, target, started)
                         break
                     }
                 }
@@ -547,6 +548,7 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                com.example.data.games.ScopedPlaytime.stopLaunch(started)
                 com.example.data.logs.AppLogStore.warn("billing", "Reconciliação adiada para $target", error)
                 // The next launch reconciles the durable attempt.
             } finally {

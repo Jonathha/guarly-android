@@ -64,6 +64,11 @@ class MainActivity : ComponentActivity() {
         acceptActivationIntent(intent)
     }
 
+    override fun onDestroy() {
+        if (!isChangingConfigurations) com.example.data.games.ScopedPlaytime.stop()
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("pendingActivationRequest", pendingActivationRequest)
