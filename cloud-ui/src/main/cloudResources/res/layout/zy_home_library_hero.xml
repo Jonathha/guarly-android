@@ -5,7 +5,7 @@
     android:visibility="gone"
     android:layout_width="fill_parent"
     android:layout_height="wrap_content"
-    android:minHeight="137dp"
+    android:minHeight="149dp"
     android:layout_marginTop="6.0dip"
     app:zyBg="@color/zy_hero_bg"
     app:zyBorderColor="@color/zy_white_08"
@@ -18,7 +18,7 @@
         android:layout_width="76.0dip"
         android:layout_height="76.0dip"
         android:layout_marginTop="0.0dip"
-        android:layout_marginEnd="13.0dip"
+        android:layout_marginEnd="16dp"
         app:zyIconGradient="true"
         app:zyIconRadius="22.0dip"
         app:zyIconShadowBlur="34.0dip"
@@ -26,15 +26,15 @@
     <LinearLayout
         android:orientation="vertical"
         android:id="@id/hero_text"
-        android:paddingTop="10.0dip"
-        android:paddingBottom="6.0dip"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
-        android:minHeight="137dp"
-        android:paddingEnd="103dp"
-        android:paddingStart="14.0dip">
+        android:minHeight="149dp"
+        android:paddingEnd="106dp"
+        android:paddingStart="16dp">
         <com.example.ui.zayon.ZyTextView
             android:id="@+id/live_fragment_home_hm_last_played"
             android:textSize="9.0sp"
