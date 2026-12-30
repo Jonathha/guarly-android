@@ -30,13 +30,32 @@ class InstallRestartActivity : Activity() {
         private const val READY = "ready"
         private const val UNTIL = "until"
 
+        private fun eligible(activity: MainActivity, id: String, session: Long) =
+            !activity.isFinishing && !activity.isDestroyed && !activity.isChangingConfigurations &&
+                !activity.hasPendingActivationRequest() && !CloudUiRuntime.hasDrawn &&
+                !OverlayService.recoveryBusy() && PanelAttempt.current == null &&
+                GameSpaceSession.activityAccess(session) &&
+                CloudUpdateCoordinator.activeRevision(activity.applicationContext)?.revisionId == id
+
+        internal suspend fun canOfferRestart(activity: MainActivity, id: String): Boolean {
+            val session = GameSpaceSession.activityRevision()
+            if (!CloudUpdateCoordinator.stagedFirst(id) || !eligible(activity, id, session) ||
+                activity.isInMultiWindowMode) return false
+            val noRecovery = withContext(Dispatchers.IO) {
+                runCatching {
+                    !OverlayService.hasPendingRecovery(activity.applicationContext) &&
+                        !com.example.ui.zayon.DisplayResolutionApplier.needsRecovery(activity.applicationContext) &&
+                        CloudUpdateCoordinator.canOfferFirstRestart(activity.applicationContext, id)
+                }.getOrDefault(false)
+            }
+            return noRecovery && CloudUpdateCoordinator.stagedFirst(id) && eligible(activity, id, session) &&
+                !activity.isInMultiWindowMode
+        }
+
         internal suspend fun tryRestart(activity: MainActivity, id: String) {
             val app = activity.applicationContext
             val session = GameSpaceSession.activityRevision()
-            fun safe() = !activity.isFinishing && !activity.isDestroyed && !activity.isChangingConfigurations &&
-                !activity.hasPendingActivationRequest() && !CloudUiRuntime.hasDrawn &&
-                !OverlayService.recoveryBusy() && PanelAttempt.current == null &&
-                GameSpaceSession.activityAccess(session) && CloudUpdateCoordinator.activeRevision(app)?.revisionId == id
+            fun safe() = eligible(activity, id, session)
 
             if (!CloudUpdateCoordinator.stagedFirst(id) || !safe() ||
                 !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||

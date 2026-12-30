@@ -40,6 +40,8 @@ class CloudPreparationRenderTest {
         val state = mutableStateOf(CloudUpdateState(busy = true))
         val night = mutableStateOf(true)
         val retries = AtomicInteger()
+        val ready = mutableStateOf(false)
+        val reopens = AtomicInteger()
         compose.setContent {
             val context = LocalContext.current
             val config = remember(context, night.value) {
@@ -53,7 +55,9 @@ class CloudPreparationRenderTest {
             assertEquals("Copiar logs", themed.getString(com.example.R.string.startup_copy_logs))
             CompositionLocalProvider(LocalContext provides themed, LocalConfiguration provides config) {
                 MyApplicationTheme(darkTheme = night.value) {
-                    CloudOpeningNotice(state.value) { retries.incrementAndGet() }
+                    CloudOpeningNotice(state.value, onReopen = if (ready.value) ({ reopens.incrementAndGet(); Unit }) else null) {
+                        retries.incrementAndGet()
+                    }
                 }
             }
         }
@@ -76,11 +80,13 @@ class CloudPreparationRenderTest {
         compose.onNodeWithText("Download").assertIsDisplayed()
         compose.onNodeWithText("Aguardando os componentes disponíveis").assertIsDisplayed()
         compose.onNodeWithText("Continuar agora").assertDoesNotExist()
+        compose.onNodeWithText("Copiar logs").assertDoesNotExist()
+        compose.onNodeWithText("REABRIR O APP").assertDoesNotExist()
         capture("dark-initial")
 
         compose.runOnIdle {
             state.value = CloudUpdateState(busy=false, completed=3, total=9, bytes=37,
-                totalBytes=100, message="A preparação continua automaticamente quando possível.")
+                totalBytes=100, message="A preparação continua automaticamente quando possível.", hasFailure=true)
         }
         verifyCommon()
         compose.onNodeWithText("Download pausado").assertIsDisplayed()
@@ -120,7 +126,8 @@ class CloudPreparationRenderTest {
         compose.onNodeWithText("Download pausado").assertIsDisplayed()
         compose.onNodeWithText("100%").assertIsDisplayed()
         compose.onNodeWithText("8 de 9 arquivos verificados").assertIsDisplayed()
-        compose.onNodeWithText("Copiar logs").assertIsDisplayed()
+        compose.onNodeWithText("Copiar logs").assertDoesNotExist()
+        compose.onNodeWithText("REABRIR O APP").assertDoesNotExist()
         compose.onNodeWithText("Continuar agora").performClick()
         assertEquals(1,retries.get())
         verifyCommon()
@@ -157,5 +164,20 @@ class CloudPreparationRenderTest {
         compose.runOnIdle { night.value = false }
         compose.onNodeWithText("Validação final").assertIsDisplayed()
         capture("light-final-validation")
+        compose.onNodeWithText("REABRIR O APP").assertDoesNotExist()
+        compose.onNodeWithText("Copiar logs").assertDoesNotExist()
+
+        compose.runOnIdle {
+            state.value = CloudUpdateState(busy=false, completed=9, total=9, bytes=100, totalBytes=100)
+            ready.value = true
+        }
+        compose.onNodeWithText("Instalação concluída").assertIsDisplayed()
+        compose.onNodeWithText("REABRIR O APP").assertIsDisplayed()
+        compose.onNodeWithText("Copiar logs").assertDoesNotExist()
+        compose.onNodeWithText("Continuar agora").assertDoesNotExist()
+        compose.onNodeWithText("REABRIR O APP").performClick()
+        assertEquals(1, reopens.get())
+        assertEquals(1, retries.get())
+        capture("ready-to-reopen")
     }
 }

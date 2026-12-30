@@ -73,7 +73,7 @@ internal class UpdateState : ViewModel() {
         if (checking || downloading || (resumed && lastCheck?.let { now - it < 30_000L } == true)) return
         lastCheck = now
         checking = true
-        com.example.data.logs.AppLogStore.info("update", "Consulta da atualização obrigatória iniciada")
+        com.example.data.logs.AppLogStore.diagnostic("startup", "UpdateState.refresh", "Consulta de versão iniciada")
         val app = context.applicationContext
         viewModelScope.launch {
             try {
@@ -97,8 +97,9 @@ internal class UpdateState : ViewModel() {
                 unavailable = false
                 failed = false
                 temporaryFailure = false
-                if (target != null) com.example.data.logs.AppLogStore.milestone("update", "Atualização obrigatória confirmada")
-                else com.example.data.logs.AppLogStore.info("update", "Nenhuma atualização obrigatória exigida")
+                com.example.data.logs.AppLogStore.diagnostic("startup", "UpdateState.refresh",
+                    if (target != null) "Atualização obrigatória confirmada" else "Nenhuma atualização obrigatória exigida",
+                    android.os.SystemClock.elapsedRealtime() - now)
             } catch (_: UpdateUnavailable) {
                 com.example.data.logs.AppLogStore.warn("update", "Atualização obrigatória indisponível após ${android.os.SystemClock.elapsedRealtime() - now}ms")
                 required = null

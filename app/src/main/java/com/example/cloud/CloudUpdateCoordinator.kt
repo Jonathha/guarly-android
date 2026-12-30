@@ -297,19 +297,21 @@ object CloudUpdateCoordinator {
     private fun transferState(progress: CloudTransferProgress, busy: Boolean, message: String = "") =
         cloudTransferState(pinned.takeIf { stage8Ready }, progress, busy, message)
 
-    private fun pausedState(context: Context, message: String, retrying: Boolean = false): CloudUpdateState {
+    private fun pausedState(context: Context, message: String, retrying: Boolean = false,
+                            hasFailure: Boolean = false): CloudUpdateState {
         val active = pinned.takeIf { stage8Ready }
         // A transient cloud failure must not turn already-installed components
         // into a fictitious paused download. Preserve the cache hint without
         // exposing Home before the normal authorization/integrity checks.
         if (active == null && cachedStartupHint(signalOffer?.revision)) {
-            return CloudUpdateState(busy = retrying, message = message, cachedValidation = true)
+            return CloudUpdateState(busy = retrying, message = message, cachedValidation = true, hasFailure = hasFailure)
         }
         val retained = runCatching { local(context).store.retainedTransferProgress() }.getOrNull()
         return retained?.let {
             val state = transferState(it, false, message)
-            if (state.cachedValidation && active == null) state.copy(busy = retrying) else state
-        } ?: CloudUpdateState(active = active, busy = retrying, message = message)
+            if (state.cachedValidation && active == null) state.copy(busy = retrying, hasFailure = hasFailure)
+            else state.copy(hasFailure = hasFailure)
+        } ?: CloudUpdateState(active = active, busy = retrying, message = message, hasFailure = hasFailure)
     }
 
     private data class Task(val auth: Lease, val offer: CloudOffer?, val retry: Boolean, val manual: Boolean)
@@ -393,7 +395,7 @@ object CloudUpdateCoordinator {
                     val wait = synchronized(lock) {
                         if (!valid(captured)) false else {
                             val display = pausedState(context, CloudRecoveryPolicy.waitingMessage(failure, plan),
-                                retrying = plan != null)
+                                retrying = plan != null, hasFailure = true)
                             mutableState.value = if (stage8Ready && !needsSession) display else display.copy(active = null)
                             if (plan == null || queued != null || retryQueued) false else {
                                 while (wake.tryReceive().isSuccess) { /* drain older requests */ }
@@ -932,6 +934,21 @@ object CloudUpdateCoordinator {
 
     internal fun stagedFirst(id: String) = local?.store?.stagedFirst(id) == true
 
+    internal fun firstInstallMarkerAvailable(marker: File, root: File, apk: String): Boolean {
+        if (marker.exists()) return false
+        val roots = root.listFiles() ?: return false
+        return roots.none { it.name != apk && SHA256.matches(it.name) && File(it, "state.json").isFile }
+    }
+
+    internal fun canOfferFirstRestart(context: Context, id: String): Boolean = synchronized(lock) {
+        val current = lease ?: return false
+        val selection = local ?: return false
+        if (activeRevision(context)?.revisionId != id || !GameSpaceSession.ownsCurrent(current.deadline, current.revision))
+            return false
+        selection.store.canOfferFirstRestart(id) && firstInstallMarkerAvailable(
+            File(context.noBackupFilesDir, "cloud-install-complete-v1"), File(context.filesDir, "cloud"), selection.base.apk)
+    }
+
     internal fun reserveFirstRestart(context: Context, id: String): Boolean = synchronized(lock) {
         val current = lease ?: return false
         if (activeRevision(context)?.revisionId != id || !GameSpaceSession.ownsCurrent(current.deadline, current.revision))
@@ -939,12 +956,10 @@ object CloudUpdateCoordinator {
         checkStoredKey(context, current)
         local?.store?.reserveFirstRestart(id) claim@{
             val marker = File(context.noBackupFilesDir, "cloud-install-complete-v1")
-            if (marker.exists()) return@claim false
             // Existing installs from before this marker can have another OB's
             // activation journal. Never restart them just for upgrading the APK.
-            val roots = File(context.filesDir, "cloud").listFiles() ?: return@claim false
-            if (roots.any { it.name != local?.base?.apk && SHA256.matches(it.name) &&
-                    File(it, "state.json").isFile }) return@claim false
+            val apk = local?.base?.apk ?: return@claim false
+            if (!firstInstallMarkerAvailable(marker, File(context.filesDir, "cloud"), apk)) return@claim false
             if (!LicenseStorage.flushBeforeRestart(context) || !marker.createNewFile()) return@claim false
             marker.outputStream().use { it.write(1); it.fd.sync() }
             true

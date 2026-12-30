@@ -367,6 +367,20 @@ object AppLogStore {
     fun milestone(tag: String, message: String, throwable: Throwable? = null) =
         log(Level.IMPORTANT, tag, message, throwable)
 
+    /** Explicit retained diagnostic; stable semantic origin survives R8 obfuscation. */
+    @JvmStatic
+    @JvmOverloads
+    fun diagnostic(tag: String, stage: String, message: String, elapsedMs: Long = -1L) {
+        try { log(Level.IMPORTANT, tag, diagnosticMessage(stage, message, elapsedMs)) }
+        catch (_: Throwable) { /* Diagnostics must not alter the application flow. */ }
+    }
+
+    internal fun diagnosticMessage(stage: String, message: String, elapsedMs: Long): String {
+        val label = metadata(stage, 96, "unknown")
+        val duration = if (elapsedMs >= 0L) "; elapsed=${elapsedMs}ms" else ""
+        return "stage=$label; $message$duration"
+    }
+
     @JvmStatic
     @JvmOverloads
     fun warn(tag: String, message: String, throwable: Throwable? = null) =
@@ -574,13 +588,21 @@ object AppLogStore {
         // Throwable.message / printStackTrace include arbitrary request bodies,
         // file names, credentials and native command arguments. Keep type and
         // bounded source frames only; callers may supply a safe contextual text.
-        val cause = throwable.cause?.takeIf { it !== throwable }
         return buildString {
             append("err=").append(throwable.javaClass.simpleName.ifEmpty { throwable.javaClass.name })
             append(" | origin=").append(resolveThrowableOrigin(throwable))
-            if (cause != null) {
-                append(" | cause=").append(cause.javaClass.simpleName.ifEmpty { cause.javaClass.name })
-                append(" | causeOrigin=").append(resolveThrowableOrigin(cause))
+            val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+            seen.add(throwable)
+            var cause = throwable.cause
+            var depth = 0
+            while (cause != null && depth < 3) {
+                val current = cause ?: break
+                if (!seen.add(current)) break
+                val suffix = if (depth == 0) "" else (depth + 1).toString()
+                append(" | cause").append(suffix).append('=').append(current.javaClass.simpleName.ifEmpty { current.javaClass.name })
+                append(" | causeOrigin").append(suffix).append('=').append(resolveThrowableOrigin(current))
+                cause = current.cause
+                depth++
             }
             val frames = throwable.stackTrace.take(MAX_STACK_LINES)
                 .joinToString(" | ") { formatFrame(it) }

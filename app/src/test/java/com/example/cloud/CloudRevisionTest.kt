@@ -617,12 +617,34 @@ class CloudRevisionTest {
         val live = store()
         install(live, first, bytes)
         assertEquals(first.revision, live.select(first.revision)?.revisionId)
+        assertTrue(live.canOfferFirstRestart(first.revision))
+        assertTrue(live.canOfferFirstRestart(first.revision)) // showing a button does not claim the restart
         assertTrue(live.reserveFirstRestart(first.revision) { true })
+        assertFalse(live.canOfferFirstRestart(first.revision))
         assertFalse(live.reserveFirstRestart(first.revision) { error("duplicate") })
         val cold = store()
+        assertFalse(cold.canOfferFirstRestart(first.revision))
         assertFalse(cold.reserveFirstRestart(first.revision) { error("cache") })
         repeat(2) { assertEquals(first.revision, cold.select(first.revision)?.revisionId) }
         assertNull(cold.select(first.revision))
+    }
+
+    @Test fun firstRestartOfferRejectsExistingMarkerOrOlderObJournalWithoutWrites() {
+        val root = folder.newFolder("cloud-install-test")
+        val marker = File(folder.root, "completed-marker")
+        val apk = "a".repeat(64)
+        assertTrue(CloudUpdateCoordinator.firstInstallMarkerAvailable(marker, root, apk))
+        val current = File(root, apk).apply { mkdir() }
+        File(current, "state.json").writeText("{}")
+        assertTrue(CloudUpdateCoordinator.firstInstallMarkerAvailable(marker, root, apk))
+        assertFalse(marker.exists())
+        val previous = File(root, "b".repeat(64)).apply { mkdir() }
+        File(previous, "state.json").writeText("{}")
+        assertFalse(CloudUpdateCoordinator.firstInstallMarkerAvailable(marker, root, apk))
+        assertFalse(marker.exists())
+        assertTrue(previous.deleteRecursively())
+        marker.writeText("1")
+        assertFalse(CloudUpdateCoordinator.firstInstallMarkerAvailable(marker, root, apk))
     }
 
     @Test fun firstInstallUnprovenTrialHoldsUntilExplicitRetryOrNewGeneration() {

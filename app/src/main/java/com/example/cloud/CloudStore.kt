@@ -381,12 +381,19 @@ internal class CloudStore(private val root: File, private val base: CloudBase,
     @Volatile private var firstStaged: String? = null
     fun stagedFirst(id: String) = firstStaged == id
 
+    private fun firstRestartEligible(s: State, id: String): Boolean =
+        s.active == id && s.trial && s.attempts == 1 && s.previous == null &&
+            s.pending == null && s.inFlight == null
+
+    /** Read-only UI hint; the explicit action still claims and rechecks the restart. */
+    @Synchronized fun canOfferFirstRestart(id: String): Boolean =
+        id == firstStaged && firstRestartEligible(read(), id)
+
     @Synchronized fun reserveFirstRestart(id: String, claim: () -> Boolean): Boolean {
         if (id != firstStaged) return false
         firstStaged = null
         val s = read()
-        if (s.active != id || !s.trial || s.attempts != 1 || s.previous != null ||
-            s.pending != null || s.inFlight != null || !claim()) return false
+        if (!firstRestartEligible(s, id) || !claim()) return false
         // This planned exit happens before load(), not a failed UI trial.
         write(s.copy(attempts = 0))
         return true

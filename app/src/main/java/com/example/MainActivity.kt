@@ -92,7 +92,10 @@ class MainActivity : ComponentActivity() {
                 // Never make Android's first draw or the resume event wait on JNI.
                 val result = integrityStart.withLock {
                     withContext(Dispatchers.IO) {
+                        val integrityStarted = android.os.SystemClock.elapsedRealtime()
                         com.example.security.IntegrityGuard.isTrusted(app).also { valid ->
+                            AppLogStore.diagnostic("startup", "MainActivity.localIntegrity", if (valid) "Concluída" else "Recusada",
+                                android.os.SystemClock.elapsedRealtime() - integrityStarted)
                             // Revoke even if the Activity is recreated while the native
                             // check is completing. An invalid result cannot publish a grant.
                             if (!valid) {
@@ -102,10 +105,16 @@ class MainActivity : ComponentActivity() {
                                 // Bind the previously verified local patch generation before
                                 // loading any KEY/update presentation component in this process.
                                 // No network request is awaited; the APK remains the fallback.
+                                val preparationStarted = android.os.SystemClock.elapsedRealtime()
                                 runCatching {
                                     com.example.basepatch.BasePatchCoordinator.prepareAfterIntegrity(app)
+                                }.onSuccess {
+                                    AppLogStore.diagnostic("startup", "MainActivity.localPreparation", "Concluída",
+                                        android.os.SystemClock.elapsedRealtime() - preparationStarted)
                                 }.onFailure {
                                     AppLogStore.warn("local-update", "Não foi possível preparar correções locais; usando a base instalada", it)
+                                    AppLogStore.diagnostic("startup", "MainActivity.localPreparation", "Falhou; base instalada mantida",
+                                        android.os.SystemClock.elapsedRealtime() - preparationStarted)
                                 }
                             }
                         }
@@ -175,11 +184,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val creationStarted = android.os.SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
         pendingActivationRequest = savedInstanceState?.getBoolean("pendingActivationRequest") ?: false
         acceptActivationIntent(intent)
         com.example.data.logs.AppLogStore.install(applicationContext)
-        com.example.data.logs.AppLogStore.info("app", "MainActivity onCreate")
+        AppLogStore.diagnostic("startup", "MainActivity.onCreate", "Abertura iniciada")
         checkInstallation()
         lifecycleScope.launch(Dispatchers.IO) {
             AppLogStore.recordPreviousProcessExits(applicationContext)
@@ -226,11 +236,14 @@ class MainActivity : ComponentActivity() {
                         IntegrityDiagnosticScreen(
                             message = getString(if (integrityPending) R.string.startup_integrity_slow else R.string.gs_integrity_failed),
                             onRetry = if (integrityPending) null else ({ checkInstallation() }),
-                            onClose = { finish() }
+                            onClose = { finish() },
+                            showLogs = !integrityPending
                         )
                     }
                 }
             }
         }
+        AppLogStore.diagnostic("startup", "MainActivity.setContent", "Conteúdo solicitado",
+            android.os.SystemClock.elapsedRealtime() - creationStarted)
     }
 }

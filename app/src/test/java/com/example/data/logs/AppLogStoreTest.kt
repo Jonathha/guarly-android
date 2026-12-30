@@ -30,6 +30,26 @@ class AppLogStoreTest {
     }
 
     @Test
+    fun retainedDiagnosticKeepsStableStageAndElapsedDuration() {
+        val message = AppLogStore.diagnosticMessage("MainActivity.localPreparation", "Concluída", 125L)
+        val line = AppLogStore.formatLine(AppLogStore.Level.IMPORTANT, "startup", message)
+        assertTrue(line.contains("stage=MainActivity.localPreparation"))
+        assertTrue(line.contains("elapsed=125ms"))
+        assertFalse(AppLogStore.diagnosticMessage("MainActivity.onCreate", "Iniciada", -1).contains("elapsed="))
+    }
+
+    @Test
+    fun chainedErrorKeepsOriginsAndNeverRawMessages() {
+        val error = IllegalStateException("outer sensitive", IllegalArgumentException("middle sensitive",
+            java.net.UnknownHostException("inner sensitive")))
+        val line = AppLogStore.formatLine(AppLogStore.Level.ERROR, "startup", "Falha", error)
+        assertTrue(line.contains("cause=IllegalArgumentException"))
+        assertTrue(line.contains("cause2=UnknownHostException"))
+        assertTrue(line.contains("causeOrigin2="))
+        assertFalse(line.contains("sensitive"))
+    }
+
+    @Test
     fun storesMilestonesAndErrorsButNotRoutineInfo() = withTempDir { dir ->
         val writer = AppLogStore.LocalLogWriter(
             dir = dir,

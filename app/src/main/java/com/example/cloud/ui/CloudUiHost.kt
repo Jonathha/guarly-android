@@ -369,12 +369,13 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
     var failurePersisted by remember(activity) { mutableStateOf(false) }
     var openingSlow by remember(activity) { mutableStateOf(false) }
     var nativeSessionInterrupted by remember(activity) { mutableStateOf(false) }
+    var restartReady by remember(activity) { mutableStateOf<String?>(null) }
+    var restartRequested by remember(activity) { mutableStateOf<String?>(null) }
 
-    // A slow filesystem/ART call isn't a license failure. Keep waiting, but
-    // make the real loader accessible for diagnosis even if it never returns.
-    LaunchedEffect(remoteConfirmed && loaded == null && !failed) {
+    // A slow filesystem/ART call is not a failure; keep the ordinary waiting presentation.
+    LaunchedEffect(remoteConfirmed && loaded == null && !failed && restartReady == null) {
         openingSlow = false
-        if (remoteConfirmed && loaded == null && !failed) {
+        if (remoteConfirmed && loaded == null && !failed && restartReady == null) {
             delay(15_000)
             openingSlow = true
             AppLogStore.warn("cloud", "A abertura da interface verificada está demorando")
@@ -409,18 +410,35 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
 
     // This is mounted only after the license gate has made an essential verified
     // generation available. No individual screen refreshes or downloads a module.
-    LaunchedEffect(activity, remoteConfirmed && loaded == null && !failed) {
-        if (!remoteConfirmed || loaded != null || failed) return@LaunchedEffect
-        val current = CloudUpdateCoordinator.activeRevision(app)
-        if (current != null && activity is com.example.MainActivity && !CloudUiRuntime.hasDrawn) {
-            com.example.InstallRestartActivity.tryRestart(activity, current.revisionId)
+    LaunchedEffect(activity, remoteConfirmed && loaded == null && !failed, restartRequested) {
+        if (!remoteConfirmed || loaded != null || failed) {
+            restartReady = null
+            return@LaunchedEffect
         }
+        val current = CloudUpdateCoordinator.activeRevision(app)
+        if (current != null && activity is com.example.MainActivity && !CloudUiRuntime.hasDrawn &&
+            !CloudUiRuntime.isFailed(current.revisionId) && CloudUpdateCoordinator.stagedFirst(current.revisionId)) {
+            if (restartRequested != current.revisionId) {
+                if (com.example.InstallRestartActivity.canOfferRestart(activity, current.revisionId)) {
+                    restartReady = current.revisionId
+                    AppLogStore.diagnostic("startup", "CloudUiHost.reopen", "Instalação verificada; aguardando reabertura")
+                    return@LaunchedEffect
+                }
+            } else {
+                restartReady = null
+                AppLogStore.diagnostic("startup", "CloudUiHost.reopen", "Reabertura solicitada pelo usuário")
+                com.example.InstallRestartActivity.tryRestart(activity, current.revisionId)
+            }
+        }
+        restartReady = null
         if (current != null && CloudUiRuntime.isFailed(current.revisionId)) {
             failed = true
             // A previous Activity may have closed before disk recovery finished.
             persistFailure(current.revisionId)
             return@LaunchedEffect
         }
+        val loadStarted = android.os.SystemClock.elapsedRealtime()
+        AppLogStore.diagnostic("startup", "CloudUiHost.load", "Carregamento local iniciado")
         try {
             loaded = withContext(Dispatchers.IO) {
                 var revision = requireNotNull(CloudUpdateCoordinator.activeRevision(app))
@@ -450,6 +468,8 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
                     CloudUiRuntime.load(app, revision)
                 }
             }
+            AppLogStore.diagnostic("startup", "CloudUiHost.load", "Carregamento local concluído",
+                android.os.SystemClock.elapsedRealtime() - loadStarted)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: CloudStaleSession) {
@@ -498,6 +518,12 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
                 }
             }
         }
+        restartReady != null && remoteConfirmed -> com.example.license.CloudOpeningNotice(
+            state = CloudUpdateCoordinator.state.value,
+            onReopen = { restartRequested = restartReady },
+            reopenEnabled = restartRequested != restartReady,
+            onRetry = {}
+        )
         module == null || (!remoteConfirmed && entry == null) -> Box(
             Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center
         ) {
@@ -508,7 +534,6 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
                     Text(if (context.resources.configuration.locales[0].language == "pt")
                         "A abertura da interface está demorando mais que o esperado."
                     else "Opening the interface is taking longer than expected.")
-                    StartupLogCopy()
                     TextButton(onClick = { activity.finish() }) {
                         Text(stringResource(R.string.startup_close))
                     }
@@ -524,11 +549,15 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
                 }
 
                 try {
+                    val viewStarted = android.os.SystemClock.elapsedRealtime()
+                    AppLogStore.diagnostic("startup", "CloudUiHost.createView", "Construção local da interface iniciada")
                     val instance = module.entry.getDeclaredConstructor().newInstance()
                     entry = instance
                     instance.update(remoteConfirmed)
                     instance.createView(activity, CloudUiReadyCallback {
                         // A real Home draw is the health marker, not a loaded JAR.
+                        if (!CloudUiRuntime.hasDrawn) AppLogStore.diagnostic("startup", "CloudUiHost.firstDraw", "Primeiro desenho confirmado",
+                            android.os.SystemClock.elapsedRealtime() - viewStarted)
                         CloudUiRuntime.drawn()
                         scope.launch(Dispatchers.IO) {
                             if (!CloudUiRuntime.hadNativeFailure(module.revisionId))

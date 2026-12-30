@@ -111,7 +111,7 @@ class IntegrityDiagnosticScreenTest {
         verifyContrast(context)
         var retried = 0
         var closed = 0
-        val message = context.getString(R.string.startup_integrity_slow)
+        val message = context.getString(R.string.gs_integrity_failed)
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -136,6 +136,23 @@ class IntegrityDiagnosticScreenTest {
             assertEquals(1, closed)
         }
         captureIfRequested("integrity-diagnostic-light-large-actions.png")
+    }
+
+    @Test
+    fun slowIntegrityWithoutErrorDoesNotOfferLogsOrRetry() {
+        val context = localized(false)
+        val message = context.getString(R.string.startup_integrity_slow)
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides context.resources.configuration) {
+                MyApplicationTheme(darkTheme = false) {
+                    IntegrityDiagnosticScreen(message, onClose = {}, showLogs = false)
+                }
+            }
+        }
+        compose.onNodeWithText(message).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.startup_copy_logs)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.integrity_diagnostic_retry)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.startup_close)).performScrollTo().assertIsDisplayed()
     }
 
     @Test

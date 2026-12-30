@@ -60,7 +60,8 @@ import com.example.data.logs.StartupLogCopy
 internal fun IntegrityDiagnosticScreen(
     message: String,
     onRetry: (() -> Unit)? = null,
-    onClose: (() -> Unit)? = null
+    onClose: (() -> Unit)? = null,
+    showLogs: Boolean = true
 ) {
     // Use Guarly's paired day/night resources, rather than Material's implicit content
     // color over a different background. Text and surfaces are deliberately explicit.
@@ -156,17 +157,19 @@ internal fun IntegrityDiagnosticScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(22.dp))
-                HorizontalDivider(color = primary.copy(alpha = 0.14f))
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    text = stringResource(R.string.integrity_diagnostic_logs_hint),
-                    color = secondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(14.dp))
-                StartupLogCopy(diagnosticStyle = true)
+                if (showLogs) {
+                    Spacer(Modifier.height(22.dp))
+                    HorizontalDivider(color = primary.copy(alpha = 0.14f))
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = stringResource(R.string.integrity_diagnostic_logs_hint),
+                        color = secondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    StartupLogCopy(diagnosticStyle = true)
+                }
                 if (onRetry != null) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(

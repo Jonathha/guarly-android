@@ -480,11 +480,16 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
             !canCheckKeyNow() ||
             (checkedEntry == entry && !offline && sessionRetryMessage.isBlank() && !gate.awaitingPolicyForGrant)) return@withLock
         restoring = true
+        val restoreStarted = android.os.SystemClock.elapsedRealtime()
+        com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.restore", "Restauração iniciada")
         if (policyReadyNow()) gate.awaitingPolicyForGrant = false
         sessionRetryMessage = ""
         gate.retryTemporary = false
         try {
+            val readStarted = android.os.SystemClock.elapsedRealtime()
             val savedKey = withContext(Dispatchers.IO) { LicenseStorage.readLicenseKey(context) }
+            com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.localRead", "Leitura local concluída",
+                android.os.SystemClock.elapsedRealtime() - readStarted)
             if (savedKey == null || (gate.publishedKeyFingerprint != null &&
                 com.example.cloud.CloudUpdateCoordinator.keyFingerprint(savedKey) != gate.publishedKeyFingerprint)) {
                 if (gate.published != null) withContext(Dispatchers.IO) {
@@ -508,14 +513,20 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
             val request = currentCoroutineContext()
             val requestedRevision = GameSpaceSession.revision()
             val started = android.os.SystemClock.elapsedRealtime()
-            com.example.data.logs.AppLogStore.info("license", "Validação online da sessão iniciada: entrada=$entry pid=${android.os.Process.myPid()}")
+            com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.verifyRequest", "Consulta de validação iniciada")
             val restoreResult = SessionPolicy.revalidate {
                 LicenseClient.revalidateStored(context, stillCurrent = { request.isActive })
             }
+            com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.verifyRequest",
+                if (restoreResult.success) "Consulta e verificação concluídas" else "Consulta encerrada sem confirmação",
+                android.os.SystemClock.elapsedRealtime() - started)
             if (entry != foregroundEntry) return@withLock
             if (restoreResult.success) {
-                com.example.data.logs.AppLogStore.info("license", "Autorização do servidor recebida após ${android.os.SystemClock.elapsedRealtime() - started}ms; conferindo instalação")
+                val localStarted = android.os.SystemClock.elapsedRealtime()
                 val update = withContext(Dispatchers.IO) { AppUpdateClient.checkLocalAccess(context) }
+                com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.localAccess",
+                    if (update.allowed) "Conferência local concluída" else "Conferência local não autorizada",
+                    android.os.SystemClock.elapsedRealtime() - localStarted)
                 if (entry != foregroundEntry) return@withLock
                 val deadline = restoreResult.grant.takeIf {
                     update.allowed && GameSpaceSession.revision() == requestedRevision
@@ -529,7 +540,11 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
                     gate.awaitingPolicyForGrant = true
                     return@withLock
                 }
+                val publishStarted = android.os.SystemClock.elapsedRealtime()
                 val accepted=deadline != null && acceptFresh(restoreResult,deadline,requestedRevision)
+                com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.publishUi",
+                    if (accepted) "Sessão entregue à interface" else "Interface ainda aguardando confirmação",
+                    android.os.SystemClock.elapsedRealtime() - publishStarted)
                 if (!accepted) {
                     if (deadline != null && !policyReadyNow() && retainedNow()) {
                         gate.awaitingPolicyForGrant = true
@@ -571,6 +586,8 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
         } finally {
             restoring = false
             if (currentCoroutineContext().isActive && entry == foregroundEntry) checkedEntry = entry
+            com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.restore", "Restauração encerrada",
+                android.os.SystemClock.elapsedRealtime() - restoreStarted)
         }
     }
 
@@ -802,9 +819,9 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
                 // is not a download. Reuse the existing opening and retry UI,
                 // while preserving the authorization and integrity gate.
                 if (!cloudState.busy && cloudState.message.isNotBlank()) {
-                    SessionBlockedNotice {
+                    if (cloudState.hasFailure) SessionBlockedNotice {
                         SessionRetryNotice(cloudState.message, false, retryCloud)
-                    }
+                    } else CloudOpeningNotice(cloudState, onRetry = retryCloud)
                 } else opening()
             } else CloudOpeningNotice(cloudState, onRetry = retryCloud)
             return
@@ -1069,7 +1086,12 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
 }
 
 @Composable
-internal fun CloudOpeningNotice(state: com.example.cloud.CloudUpdateState, onRetry: () -> Unit) {
+internal fun CloudOpeningNotice(
+    state: com.example.cloud.CloudUpdateState,
+    onReopen: (() -> Unit)? = null,
+    reopenEnabled: Boolean = true,
+    onRetry: () -> Unit
+) {
     val context = LocalContext.current
     val presentation = remember { StartupPresentation.current(context) }
     // A first installation has no executable Home to show yet. Use one calm
@@ -1081,11 +1103,12 @@ internal fun CloudOpeningNotice(state: com.example.cloud.CloudUpdateState, onRet
     val onAccent = colorResource(com.example.R.color.zy_on_accent)
     val strong = colorResource(com.example.R.color.zy_text_hi)
     val soft = colorResource(com.example.R.color.zy_text_soft)
-    val validating = state.finalValidation
+    val readyToReopen = onReopen != null
+    val validating = state.finalValidation && !readyToReopen
     // Final validation has no measured download percentage or retry action.
     // Reuse this original preparation card when the Rust renderer is unavailable,
     // keeping the actual coordinator stage, not a fabricated transfer.
-    val paused = !validating && !state.busy && state.message.isNotBlank()
+    val paused = !readyToReopen && !validating && !state.busy && state.message.isNotBlank()
     val knownSize = !validating && state.totalBytes > 0L
     val target = if (knownSize) (state.bytes.toDouble() / state.totalBytes).toFloat().coerceIn(0f, 1f) else 0f
     val progress by androidx.compose.animation.core.animateFloatAsState(
@@ -1098,7 +1121,8 @@ internal fun CloudOpeningNotice(state: com.example.cloud.CloudUpdateState, onRet
         targetValue = if (entered) 1f else 0.94f,
         animationSpec = tween(presentation.cloudEntranceMs, easing = LinearOutSlowInEasing), label = "cloud-preparation-entry"
     )
-    val caption = state.message.ifBlank {
+    val caption = if (readyToReopen) "Os arquivos foram verificados. Reabra o aplicativo para continuar."
+    else state.message.ifBlank {
         if (knownSize && state.bytes == state.totalBytes && state.completed < state.total)
             "Conferindo a integridade dos arquivos baixados."
         else "Preparando os componentes autorizados do aplicativo."
@@ -1127,7 +1151,7 @@ internal fun CloudOpeningNotice(state: com.example.cloud.CloudUpdateState, onRet
                 border = androidx.compose.foundation.BorderStroke(1.dp, strong.copy(alpha = .14f))
             ) {
                 Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.Start) {
-                    Text(if (validating) "Validação final" else "Preparando o aplicativo", color = strong,
+                    Text(if (readyToReopen) "Instalação concluída" else if (validating) "Validação final" else "Preparando o aplicativo", color = strong,
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     if (!validating) {
                         Spacer(Modifier.height(8.dp))
@@ -1138,7 +1162,7 @@ internal fun CloudOpeningNotice(state: com.example.cloud.CloudUpdateState, onRet
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(if (validating) stringResource(com.example.R.string.integrity_verification_stage,
                             RustKeyUi.STEP_COUNT, RustKeyUi.STEP_COUNT)
-                        else if (paused) "Download pausado" else "Download", color = soft,
+                        else if (readyToReopen) "Verificação concluída" else if (paused) "Download pausado" else "Download", color = soft,
                             style = MaterialTheme.typography.labelMedium)
                         if (knownSize) {
                             Text("${(target * 100).toInt()}%", color = accent,
@@ -1147,9 +1171,9 @@ internal fun CloudOpeningNotice(state: com.example.cloud.CloudUpdateState, onRet
                     }
                     Spacer(Modifier.height(10.dp))
                     val track = strong.copy(alpha = .12f)
-                    if (knownSize || paused) {
+                    if (knownSize || paused || readyToReopen) {
                         androidx.compose.material3.LinearProgressIndicator(
-                            progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp),
+                            progress = { if (readyToReopen) 1f else progress }, modifier = Modifier.fillMaxWidth().height(8.dp),
                             color = accentFill, trackColor = track
                         )
                     } else {
@@ -1162,11 +1186,19 @@ internal fun CloudOpeningNotice(state: com.example.cloud.CloudUpdateState, onRet
                         Spacer(Modifier.height(12.dp))
                         Text(
                             if (knownSize) "${state.completed} de ${state.total} arquivos verificados"
-                            else "Aguardando os componentes disponíveis",
+                            else if (readyToReopen) "Arquivos verificados" else "Aguardando os componentes disponíveis",
                             color = soft, style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    if (paused) {
+                    if (readyToReopen) {
+                        Spacer(Modifier.height(20.dp))
+                        Button(onClick = { onReopen?.invoke() }, enabled = reopenEnabled,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = accentFill, contentColor = onAccent),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) { Text("REABRIR O APP") }
+                    } else if (paused) {
                         // Optional action; temporary failures retry without a
                         // tap, and a held runtime trial retains deliberate recovery.
                         Spacer(Modifier.height(20.dp))
@@ -1180,11 +1212,12 @@ internal fun CloudOpeningNotice(state: com.example.cloud.CloudUpdateState, onRet
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text(if (validating) "Mantenha o aplicativo aberto."
+            Text(if (readyToReopen) "O aplicativo está pronto para reabrir."
+                else if (validating) "Mantenha o aplicativo aberto."
                 else "Pode fechar o aplicativo. O progresso salvo será aproveitado na próxima entrada.",
                 color = soft, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 12.dp))
-            if (paused) {
+            if (paused && state.hasFailure) {
                 Spacer(Modifier.height(8.dp))
                 MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = soft)) {
                     com.example.data.logs.StartupLogCopy()
@@ -1357,7 +1390,7 @@ private fun NeutralOpening() {
             showIndicator = true
             delay(14_750L)
             slow = true
-            com.example.data.logs.AppLogStore.warn("license", "Abertura aguardando validação")
+            com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.NeutralOpening", "Abertura aguardando conclusão")
         }
         AnimatedVisibility(visible = showIndicator, enter = fadeIn(tween(presentation.neutralShowFadeMs)), exit = fadeOut(tween(presentation.neutralHideFadeMs))) {
             Column(
@@ -1379,13 +1412,12 @@ private fun NeutralOpening() {
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = if (slow) "A verificação está demorando. Você pode copiar os logs sem entrar no aplicativo."
+                    text = if (slow) "A abertura está demorando mais que o esperado."
                         else stringResource(com.example.R.string.integrity_verification_opening_caption),
                     color = colorResource(com.example.R.color.zy_text_soft),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center
                 )
-                if (slow) com.example.data.logs.StartupLogCopy(diagnosticStyle = true)
             }
         }
     }

@@ -783,18 +783,22 @@ public class CloudGameSpaceScreen extends ContextWrapper implements CloudGameSpa
     public void showNotice(String kind,int color,String text){
         if (K == null || incomplete) return;
         if ("launch_progress".equals(kind)) {
-            renderNotice(noticeState.progress(), true, GameSpaceNoticeState.PROGRESS_TEXT, 0L);
+            long token = noticeState.progress();
+            if (token != 0L) AppLogStore.milestone("ui", "stage=CloudGameSpaceScreen.notice; Progresso exibido");
+            renderNotice(token, true, GameSpaceNoticeState.PROGRESS_TEXT, 0L);
             return;
         }
         if ("launch_clear".equals(kind)) {
             long hidden = noticeState.clearProgress();
             if (hidden != 0L) {
+                AppLogStore.milestone("ui", "stage=CloudGameSpaceScreen.notice; Progresso encerrado");
                 if (noticePaused) hideNoticeImmediately();
                 else hideNotice(hidden);
             }
             return;
         }
         if ("launch_issue".equals(kind)) {
+            AppLogStore.milestone("ui", "stage=CloudGameSpaceScreen.notice; Aviso de falha recebido");
             if (!noticePaused) renderNotice(noticeState.issue(), true, text, 3500L);
             else {
                 noticeState.clearAll();

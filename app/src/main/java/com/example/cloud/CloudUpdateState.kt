@@ -9,7 +9,8 @@ data class CloudUpdateState(
     val totalBytes: Long = 0,
     val message: String = "",
     val finalValidation: Boolean = false,
-    val cachedValidation: Boolean = false
+    val cachedValidation: Boolean = false,
+    val hasFailure: Boolean = false
 ) {
     companion object {
         /** This choice affects only the opening presentation, not access. */
