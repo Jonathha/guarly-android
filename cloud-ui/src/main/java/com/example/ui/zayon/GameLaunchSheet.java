@@ -525,8 +525,23 @@ public final class GameLaunchSheet extends FrameLayout {
         j.animate().cancel();
         j.animate().alpha(0f).setDuration(150L).start();
         k.animate().cancel();
+        final long closingGeneration = posterGeneration;
         k.animate().translationY(24f * h).alpha(0f).setDuration(160L)
-                .withEndAction(() -> { if (!M) k.setVisibility(INVISIBLE); }).start();
+                .withEndAction(() -> {
+                    if (!M && posterGeneration == closingGeneration) {
+                        k.setVisibility(INVISIBLE);
+                        releaseHiddenPosters();
+                    }
+                }).start();
+    }
+
+    /** Drop disposable artwork only after the sheet is hidden. */
+    private void releaseHiddenPosters() {
+        if (M) return;
+        g0.clear();
+        o.h = null;
+        o.i = null;
+        o.invalidate();
     }
 
     @Override // android.view.ViewGroup, android.view.View
@@ -670,6 +685,7 @@ public final class GameLaunchSheet extends FrameLayout {
     protected void onDetachedFromWindow() {
         cancelHold();
         removeCallbacks(resetAfterLaunch);
+        releaseHiddenPosters();
         super.onDetachedFromWindow();
     }
 
@@ -687,5 +703,6 @@ public final class GameLaunchSheet extends FrameLayout {
         j.animate().cancel();
         this.j.setAlpha(0.0f);
         this.k.setVisibility(4);
+        releaseHiddenPosters();
     }
 }
