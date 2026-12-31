@@ -1,9 +1,10 @@
 package com.example.ui.zayon;
 
 final class OverlayPanelFeatureActions {
-    private static final int TOUCH_CONFIG = 0;
-    private static final int SWIPE_UP = 12;
-    private static final int SWIPE_DOWN = 22;
+    private static final int TOUCH_TEST = 0;
+    private static final int SAMPLING_TEST = 2;
+    private static final int NETWORK_CHECK = 12;
+    private static final int THERMAL_CHECK = 22;
     private static final int REFRESH_RATE = 9;
     private static final int SETTINGS = 1;
     private static final int HEAT_MONITOR = 23;
@@ -24,14 +25,17 @@ final class OverlayPanelFeatureActions {
     // The feature identifier chooses a callback; the controller retains ownership of the operation.
     static void activate(OverlayPanelView panel, int feature) {
         switch (feature) {
-            case TOUCH_CONFIG:
-                OverlayPanelConfigActions.touchControlConfig(panel);
+            case TOUCH_TEST:
+                SafeOverlayDiagnostics.openTouchTest(panel, 0);
                 return;
-            case SWIPE_UP:
-                OverlayPanelFeatureActions.controlZero(panel);
+            case SAMPLING_TEST:
+                SafeOverlayDiagnostics.openTouchTest(panel, 3);
                 return;
-            case SWIPE_DOWN:
-                OverlayPanelFeatureActions.controlOne(panel);
+            case NETWORK_CHECK:
+                SafeOverlayDiagnostics.showStatus(panel, false);
+                return;
+            case THERMAL_CHECK:
+                SafeOverlayDiagnostics.showStatus(panel, true);
                 return;
             case REFRESH_RATE:
                 OverlayPanelConfigActions.refreshRateConfig(panel);
@@ -84,14 +88,6 @@ final class OverlayPanelFeatureActions {
             default:
                 panel.K.a(0, panel.s.a.getString(com.example.guarly.cloud.resources.R.string.tp_pl_coming_soon));
         }
-    }
-
-    static void controlZero(OverlayPanelView panel) {
-        panel.t.B(0);
-    }
-
-    static void controlOne(OverlayPanelView panel) {
-        panel.t.B(1);
     }
 
     static void featureNineteen(OverlayPanelView panel) {

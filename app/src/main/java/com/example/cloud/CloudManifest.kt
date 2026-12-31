@@ -51,6 +51,13 @@ internal data class CloudManifest(val revision: String, val generation: Long, va
     fun hasNativeFeatures(): Boolean = modules.any {
         it.id == "native-features" && it.kind == CLOUD_NATIVE_KIND && it.abis.toSet() == CLOUD_NATIVE_ABIS
     }
+    fun hasRetiredTouchFreeFeatures(): Boolean = modules.any {
+        it.id == "native-features" && it.kind == CLOUD_NATIVE_KIND && it.abis == listOf("arm64-v8a") &&
+            it.dependencies == listOf("security-engine")
+    } && modules.any {
+        it.id == "ui-shell" && it.kind == CLOUD_DEX_KIND && it.abis.isEmpty() &&
+            it.dependencies.toSet() == setOf("native-features", "security-engine")
+    } && modules.map { it.id }.toSet() == setOf("ui-shell", "native-features", "security-engine")
     companion object {
         private const val MAX_OBJECT_BYTES = 250_000_000L
         private const val MAX_TOTAL_BYTES = 500_000_000L

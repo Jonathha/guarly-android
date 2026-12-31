@@ -15,14 +15,14 @@ public abstract class OverlayFeatureCatalog {
     public static final String[] a = {
         "touch_app", "settings", "swipe", "aspect_ratio", "my_location", "monitoring",
         "exit_to_app", "power_settings_new", "speed", "60fps", "videocam", "screenshot_monitor",
-        "swipe_up", "battery_charging_full", "network_check", "memory", "notifications_off", "suara_game",
-        "mic", "ads_click", "hourglass_bottom", "timer", "south", "device_thermostat"
+        "network_check", "battery_charging_full", "network_check", "memory", "notifications_off", "suara_game",
+        "mic", "ads_click", "hourglass_bottom", "timer", "device_thermostat", "device_thermostat"
     };
     public static final int[] b = {
-        com.example.guarly.cloud.resources.R.string.ft_f0, com.example.guarly.cloud.resources.R.string.ft_f1, com.example.guarly.cloud.resources.R.string.ft_f2, com.example.guarly.cloud.resources.R.string.ft_f3, com.example.guarly.cloud.resources.R.string.ft_f4, com.example.guarly.cloud.resources.R.string.ft_f5,
+        R.string.gl_safe_touch_test, com.example.guarly.cloud.resources.R.string.ft_f1, R.string.gl_safe_sampling_test, com.example.guarly.cloud.resources.R.string.ft_f3, com.example.guarly.cloud.resources.R.string.ft_f4, com.example.guarly.cloud.resources.R.string.ft_f5,
         com.example.guarly.cloud.resources.R.string.ft_f6, com.example.guarly.cloud.resources.R.string.ft_f7, com.example.guarly.cloud.resources.R.string.ft_f8, com.example.guarly.cloud.resources.R.string.ft_f9, com.example.guarly.cloud.resources.R.string.ft_f10, com.example.guarly.cloud.resources.R.string.ft_f11,
-        com.example.guarly.cloud.resources.R.string.ft_f12, com.example.guarly.cloud.resources.R.string.ft_f13, com.example.guarly.cloud.resources.R.string.ft_f14, com.example.guarly.cloud.resources.R.string.ft_f15, com.example.guarly.cloud.resources.R.string.ft_f16, com.example.guarly.cloud.resources.R.string.ft_f17,
-        com.example.guarly.cloud.resources.R.string.ft_f18, com.example.guarly.cloud.resources.R.string.ft_f19, com.example.guarly.cloud.resources.R.string.ft_f20, com.example.guarly.cloud.resources.R.string.ft_f21, com.example.guarly.cloud.resources.R.string.ft_f22, com.example.guarly.cloud.resources.R.string.ft_f23
+        R.string.gl_safe_network_check, com.example.guarly.cloud.resources.R.string.ft_f13, com.example.guarly.cloud.resources.R.string.ft_f14, com.example.guarly.cloud.resources.R.string.ft_f15, com.example.guarly.cloud.resources.R.string.ft_f16, com.example.guarly.cloud.resources.R.string.ft_f17,
+        com.example.guarly.cloud.resources.R.string.ft_f18, com.example.guarly.cloud.resources.R.string.ft_f19, com.example.guarly.cloud.resources.R.string.ft_f20, com.example.guarly.cloud.resources.R.string.ft_f21, R.string.gl_safe_heat_check, com.example.guarly.cloud.resources.R.string.ft_f23
     };
     public static final iu[] c = new iu[24];
 

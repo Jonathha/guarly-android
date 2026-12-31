@@ -108,6 +108,19 @@ class NativeArtifactTests(unittest.TestCase):
             self.assertEqual(z.namelist(),sorted(entries))
             self.assertTrue(all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist()))
 
+    def test_retired_touch_feature_archive_is_exact_arm64_allowlist(self):
+        entries = {f"lib/arm64-v8a/{name}": elf("arm64-v8a")
+                   for name in cloud.ARM64_FEATURE_LIBRARIES}
+        make_zip(self.source, entries)
+        cloud.verify_native_zip(self.source, self.canonical, ["arm64-v8a"], "native-features")
+        self.assertEqual(cloud.inspect_native_zip(self.canonical, ["arm64-v8a"], "native-features"), set(entries))
+        make_zip(self.source, {**entries, "lib/arm64-v8a/libguarly_manual_touch.so": elf("arm64-v8a")})
+        with self.assertRaises(cloud.CloudError):
+            cloud.verify_native_zip(self.source, self.canonical, ["arm64-v8a"], "native-features")
+        make_zip(self.source, {"lib/arm64-v8a/libspake2.so": elf("arm64-v8a")})
+        with self.assertRaises(cloud.CloudError):
+            cloud.verify_native_zip(self.source, self.canonical, ["arm64-v8a"], "native-features")
+
     def test_aar_intermediate_only_packages_jni_files_and_rejects_unsafe_entries(self):
         entries={"jni/"+name.removeprefix("lib/"):content for name,content in native_entries().items()}
         entries.update({"AndroidManifest.xml":b"aar metadata","classes.jar":b"ignored"})

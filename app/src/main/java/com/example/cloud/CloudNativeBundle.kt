@@ -137,9 +137,15 @@ internal object CloudNativeBundle {
                 require(localPaths.none { it.endsWith("/libguarly_security.so") })
             }
             if (archive.moduleId == "native-features") {
-                require(archive.abis.toSet() == CLOUD_NATIVE_ABIS)
-                require(CLOUD_NATIVE_ABIS.all { "lib/$it/libguarly_manual_touch.so" in localPaths })
-                require("lib/arm64-v8a/libzycore.so" in localPaths && "lib/arm64-v8a/libspake2.so" in localPaths)
+                if (archive.abis == listOf("arm64-v8a")) {
+                    require(localPaths == setOf("lib/arm64-v8a/libzycore.so", "lib/arm64-v8a/libspake2.so"))
+                } else {
+                    // Historical inventory inspection only; new production
+                    // manifests reject this older ABI set before extraction.
+                    require(archive.abis.toSet() == CLOUD_NATIVE_ABIS)
+                    require(CLOUD_NATIVE_ABIS.all { "lib/$it/libguarly_manual_touch.so" in localPaths })
+                    require("lib/arm64-v8a/libzycore.so" in localPaths && "lib/arm64-v8a/libspake2.so" in localPaths)
+                }
             }
             for (record in records) {
                 require(readSig() == 0x02014b50L)

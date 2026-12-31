@@ -107,6 +107,26 @@ class CloudRevisionTest {
                 .put("abis",JSONArray(CLOUD_NATIVE_ABIS.sorted()))
         }
 
+    @Test fun touchFreeProductionRejectsRetiredInventoryWithoutChangingSignatureChecks() {
+        val files = listOf("UI".toByteArray(), nativeZip(), nativeZip(security = true))
+        val json = nativePayload(50, files)
+        val mods = json.getJSONArray("modules")
+        mods.getJSONObject(0).put("dependencies", JSONArray(listOf("native-features", "security-engine")))
+        mods.getJSONObject(1).put("dependencies", JSONArray(listOf("security-engine")))
+        mods.getJSONObject(2).put("id", "security-engine").put("kind", "native-zip")
+            .put("abis", JSONArray(CLOUD_NATIVE_ABIS.sorted()))
+        json.put("apkCatalog", JSONObject().put("sha256", "f".repeat(64)).put("sizeBytes", 1000))
+        val production = CloudStore(folder.root, base, ::decode, requireTouchFreeFeatures = true,
+            requireSecurityStage = true)
+        assertFalse(production.verifyOffer(decode(signed(json), base)))
+        mods.getJSONObject(1).put("abis", JSONArray(listOf("arm64-v8a")))
+        val current = decode(signed(json), base)
+        assertTrue(current.hasRetiredTouchFreeFeatures())
+        assertTrue(production.verifyOffer(current))
+        mods.getJSONObject(0).put("dependencies", JSONArray(listOf("security-engine")))
+        assertFalse(production.verifyOffer(decode(signed(json), base)))
+    }
+
     @Test fun stageEightRequiresCatalogAndIndependentNativeDependency() {
         val ui = "UI".toByteArray()
         val engine = nativeZip(security = true)

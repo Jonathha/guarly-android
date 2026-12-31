@@ -117,8 +117,11 @@ class RevisionTest(unittest.TestCase):
                 make_dex_fixture(raw)
                 digest,size=cloud.verify_jar(raw,out)
             else:
-                entries=(native_entries() if ident=="native-features" else
-                         {f"lib/{abi}/libguarly_security.so":elf(abi) for abi in cloud.NATIVE_ABIS})
+                if ident=="native-features" and item["abis"]==["arm64-v8a"]:
+                    entries={f"lib/arm64-v8a/{name}":elf("arm64-v8a") for name in cloud.ARM64_FEATURE_LIBRARIES}
+                else:
+                    entries=(native_entries() if ident=="native-features" else
+                             {f"lib/{abi}/libguarly_security.so":elf(abi) for abi in cloud.NATIVE_ABIS})
                 make_zip(raw,entries)
                 digest,size=cloud.verify_native_zip(raw,out,item["abis"],ident)
             self.bucket.objects[digest]=out.read_bytes()

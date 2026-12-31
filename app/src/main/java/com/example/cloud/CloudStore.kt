@@ -17,6 +17,7 @@ data class CloudActiveRevision(val revisionId: String, val modules: Map<String, 
 internal class CloudStore(private val root: File, private val base: CloudBase,
                           private val decoder: (String, CloudBase) -> CloudManifest = { t, b -> CloudManifest.verify(t, b) },
                           private val requireNativeFeatures: Boolean = false,
+                          private val requireTouchFreeFeatures: Boolean = false,
                           private val requireSecurityStage: Boolean = false,
                           private val requireDownloadProof: Boolean = false,
                           private val requireLivePresentation: Boolean = false,
@@ -262,6 +263,7 @@ internal class CloudStore(private val root: File, private val base: CloudBase,
     }
 
     private fun required(m: CloudManifest) = (!requireNativeFeatures || m.hasNativeFeatures()) &&
+        (!requireTouchFreeFeatures || m.hasRetiredTouchFreeFeatures()) &&
         (!requireSecurityStage || m.hasSecurityStage()) &&
         (!requireDownloadProof || m.downloadProofVersion == DOWNLOAD_PROOF_VERSION) &&
         (!requireLivePresentation || m.hasLivePresentation()) &&
