@@ -2,6 +2,7 @@ package com.example
 
 import com.example.guarly.cloud.resources.R
 import com.example.cloud.ui.CloudResources
+import com.example.cloud.ui.ProvisionalHomeRoute
 import com.example.cloud.features.cloudContext
 
 import android.Manifest
@@ -83,6 +84,7 @@ import android.view.View
 fun MainApp(
     remoteConfirmed: Boolean,
     onFirstHomeDraw: (View) -> Unit,
+    onFirstRouteDraw: (ProvisionalHomeRoute, View) -> Unit = { _, _ -> },
     viewModel: MainViewModel = viewModel(),
     logsViewModel: LogsViewModel = viewModel()
 ) {
@@ -392,10 +394,14 @@ fun MainApp(
                                 homeVisible = current == AppScreen.HOME,
                                 onGamePickerVisibilityChanged = { homePickerOpen = it },
                                 onRefreshCredits = { hostActivity?.let { com.example.license.WalletSheet.show(it) } },
-                                onContentViewReady = onFirstHomeDraw
+                                // An initially hidden Home cannot claim the
+                                // health witness for another selected route.
+                                onContentViewReady = onFirstHomeDraw.takeIf { currentScreen == AppScreen.HOME }
                             )
                         } else if (tab == AppScreen.GAME_LAB) {
-                            com.example.ui.gamelab.GameLabScreen { intent ->
+                            com.example.ui.gamelab.GameLabScreen(
+                                onContentViewReady = { onFirstRouteDraw(ProvisionalHomeRoute.GAME_LAB, it) }
+                            ) { intent ->
                                 if (canOpenProtectedFeature) context.startActivity(intent) else showPendingLicense()
                             }
                         } else if (tab == AppScreen.PROFILE) {
@@ -403,7 +409,8 @@ fun MainApp(
                                 accessConfirmed = remoteConfirmed,
                                 onNavigate = { viewModel.navigateTo(it) },
                                 onOpenActivation = { openActivation() },
-                                shizukuStatus = uiState.shizukuStatus
+                                shizukuStatus = uiState.shizukuStatus,
+                                onContentViewReady = { onFirstRouteDraw(ProvisionalHomeRoute.PROFILE, it) }
                             )
                         }
                     }
@@ -425,7 +432,8 @@ fun MainApp(
         }
     }
     if (currentScreen == AppScreen.SETTINGS && hostActivity != null) {
-        com.example.ui.zayon.ZayonSettingsScreen(hostActivity) {
+        com.example.ui.zayon.ZayonSettingsScreen(hostActivity,
+            onContentViewReady = { onFirstRouteDraw(ProvisionalHomeRoute.SETTINGS, it) }) {
             viewModel.navigateTo(AppScreen.PROFILE)
         }
     }

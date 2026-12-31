@@ -70,16 +70,22 @@ internal class UpdateState : ViewModel() {
     var percent by mutableStateOf<Int?>(null)
         private set
 
-    fun refresh(context: Context, resumed: Boolean, install: Boolean = false) {
+    fun refresh(context: Context, resumed: Boolean, install: Boolean = false, foregroundOnly: Boolean = false) {
+        if (foregroundOnly && !ProcessForegroundEntries.isForeground()) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (checking || downloading || (resumed && lastCheck?.let { now - it < 30_000L } == true)) return
+        val previousCheck = lastCheck
         lastCheck = now
         checking = true
         com.example.data.logs.AppLogStore.diagnostic("startup", "UpdateState.refresh", "Consulta de versão iniciada")
         val app = context.applicationContext
         viewModelScope.launch {
+            var requestStarted = false
             try {
                 val target = withContext(Dispatchers.IO) {
+                    if (foregroundOnly && !ProcessForegroundEntries.isForeground())
+                        throw kotlinx.coroutines.CancellationException("Process entered background")
+                    requestStarted = true
                     try {
                         RequiredUpdate.checkPolicy(app).also { if (it != null) blockInstalledVersion(app) }
                     } catch (unavailable: UpdateUnavailable) {
@@ -117,7 +123,7 @@ internal class UpdateState : ViewModel() {
                 temporaryFailure = RequiredUpdate.temporaryFailure(failure)
                 if (!temporaryFailure) lastAllowed = false
             } finally {
-                checked = true
+                if (requestStarted) checked = true else lastCheck = previousCheck
                 checking = false
             }
         }

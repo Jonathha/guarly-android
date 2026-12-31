@@ -93,6 +93,21 @@ class CloudEncryptedStoreTest {
         java.io.RandomAccessFile(encrypted,"rw").use { file -> file.seek(70); val old=file.readByte(); file.seek(70); file.writeByte(old.toInt() xor 1) }
         assertTrue(encrypted.setReadOnly())
         assertFalse(cold.valid(module))
+        assertNull(cold.confirmedRuntimeMismatch(module)) // repairable encrypted-cache damage, no measured runtime mismatch
+    }
+
+    @Test fun measuredPreviouslyVerifiedRuntimeMismatchIsDistinctFromMissingCache() {
+        val store=store();install(store)
+        assertNull(store.confirmedRuntimeMismatch(module))
+        val fixture=store.objectFile(hash)
+        assertTrue(fixture.setWritable(true))
+        fixture.writeBytes(byteArrayOf(1,2,3)) // local synthetic fixture only
+        assertTrue(fixture.setReadOnly())
+        val observed=store.confirmedRuntimeMismatch(module)
+        assertEquals(CloudStore.sha256(fixture),observed)
+        assertNotEquals(hash,observed)
+        store.clearAuthorization()
+        assertNull(store.confirmedRuntimeMismatch(module))
     }
 
     @Test fun retainedProductCannotOutliveOriginalProofOrAuthorizeAnotherObject() {

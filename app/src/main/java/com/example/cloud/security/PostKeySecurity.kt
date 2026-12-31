@@ -2,6 +2,7 @@ package com.example.cloud.security
 
 import android.content.Context
 import com.example.cloud.CloudHttpError
+import com.example.cloud.VerifiedArtifactMismatch
 import com.example.cloud.CloudIntegrityError
 import com.example.cloud.CloudManifest
 import com.example.cloud.CloudNativeBundle
@@ -26,7 +27,7 @@ internal object PostKeySecurity {
     private var loaded: CloudNativeBundle.Library? = null
 
     fun prepare(context: Context, offer: CloudOffer, manifest: CloudManifest,
-                store: CloudStore, validSession: () -> Boolean) {
+                store: CloudStore, confirmSession: (CloudTransport.Confirmation) -> Unit = {}, validSession: () -> Boolean) {
         require(manifest.hasSecurityStage() && manifest.downloadProofVersion == DOWNLOAD_PROOF_VERSION)
         val catalog = requireNotNull(manifest.apkCatalog).objectModule()
         val engine = manifest.modules.single { it.id == "security-engine" }
@@ -35,7 +36,8 @@ internal object PostKeySecurity {
         if (!validSession()) throw CloudStaleSession()
         CloudTransport.fetch(offer, manifest, engine, store, validSession, {})
         val measured = verify(context, manifest, store, validSession)
-        CloudTransport.confirm(offer, manifest, measured, validSession)
+        val signed = CloudTransport.confirm(offer, manifest, measured, validSession)
+        confirmSession(signed)
         store.confirmProduct(validSession)
     }
 
@@ -46,6 +48,7 @@ internal object PostKeySecurity {
         require(manifest.hasSecurityStage() && manifest.downloadProofVersion == DOWNLOAD_PROOF_VERSION)
         val catalog = requireNotNull(manifest.apkCatalog).objectModule()
         val engine = manifest.modules.single { it.id == "security-engine" }
+        store.confirmedRuntimeMismatch(engine)?.let { throw VerifiedArtifactMismatch("module_sha_mismatch",manifest.revision,engine.hash,it) }
         if (!store.valid(catalog) || !store.valid(engine)) throw CloudIntegrityError()
         val catalogJson = JSONObject(store.objectFile(catalog.hash,catalog.kind).readText(Charsets.UTF_8))
         require(catalogJson.getString("apkSha256") == manifest.base.apk &&
@@ -56,7 +59,11 @@ internal object PostKeySecurity {
         // Bind this catalogue again to the current installed base, not a URL or a
         // caller-selected file. Native code never receives arbitrary device paths.
         val base = File(context.applicationInfo.sourceDir)
-        if (!base.isFile || base.length() != catalogJson.getLong("apkSizeBytes")) throw CloudIntegrityError()
+        if (!base.isFile) throw CloudIntegrityError()
+        if (base.length() != catalogJson.getLong("apkSizeBytes")) {
+            verifyStableApkMismatch(context,manifest.base.apk,manifest.revision)
+            throw CloudIntegrityError()
+        }
         val archive = CloudNativeBundle.Archive(engine.id, store.objectFile(engine.hash,CLOUD_NATIVE_KIND),
             engine.hash, engine.bytes, engine.abis)
         if (loaded == null) {
@@ -75,7 +82,10 @@ internal object PostKeySecurity {
         val existing = requireNotNull(loaded)
         if (existing.verifiedFile() == null) throw CloudIntegrityError()
         val objects = if (allModules) manifest.retainedObjects() else listOf(catalog,engine)
-        if (!objects.all(store::valid)) throw CloudIntegrityError()
+        for(item in objects) {
+            store.confirmedRuntimeMismatch(item)?.let { throw VerifiedArtifactMismatch("module_sha_mismatch",manifest.revision,item.hash,it) }
+            if(!store.valid(item)) throw CloudIntegrityError()
+        }
         val files = JSONArray(objects.distinctBy { it.hash }.map { item ->
             val path = store.objectFile(item.hash,item.kind).canonicalPath
             JSONObject().put("id",item.id).put("path",path).put("sizeBytes",item.bytes).put("sha256",item.hash)
@@ -94,8 +104,22 @@ internal object PostKeySecurity {
                 return measured
             }
             "unavailable" -> throw CloudHttpError(503, "VERIFIER_UNAVAILABLE")
-            else -> throw CloudIntegrityError()
+            else -> {
+                val reasons = response.optJSONArray("reasons")
+                if (response.optString("status") == "corrupt" && reasons != null &&
+                    (0 until reasons.length()).any { reasons.optJSONObject(it)?.optString("code") == "apk_hash_mismatch" })
+                    verifyStableApkMismatch(context,manifest.base.apk,manifest.revision)
+                // Repairable cache damage and unavailable reads are not APK mismatch evidence.
+                throw CloudIntegrityError()
+            }
         }
+    }
+
+    private fun verifyStableApkMismatch(context: Context, expected: String,revision: String) {
+        val first = runCatching { com.example.license.LicenseClient.apkSha256(context) }.getOrNull() ?: return
+        if (first == expected || !SHA256.matches(first)) return
+        val second = runCatching { com.example.license.LicenseClient.apkSha256(context) }.getOrNull()
+        if (first == second) throw VerifiedArtifactMismatch("apk_sha_mismatch",revision,expected,first)
     }
 }
 

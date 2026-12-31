@@ -57,6 +57,9 @@
 # public/protected members. Private implementation and unrelated security classes
 # still shrink/obfuscate normally. The host contract binds this surface to an OB.
 -keep,allowoptimization interface com.example.cloud.ui.CloudUiEntry { *; }
+# Scalar route handoff to the separately compiled, authorized UI dex.
+-keep,allowoptimization interface com.example.cloud.ui.CloudUiNavigation { *; }
+-keep,allowoptimization enum com.example.cloud.ui.ProvisionalHomeRoute { *; }
 -keep,allowoptimization interface com.example.cloud.ui.CloudUiReadyCallback { *; }
 -keep,allowoptimization class com.example.MainActivity { public *; }
 -keep,allowoptimization class com.example.R$* { public *; }

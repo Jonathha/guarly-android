@@ -94,7 +94,7 @@ private val settingsPages = mapOf(
 )
 
 @Composable
-fun ZayonSettingsScreen(activity: Activity, onClose: () -> Unit) {
+fun ZayonSettingsScreen(activity: Activity, onContentViewReady: ((View) -> Unit)? = null, onClose: () -> Unit) {
     var page by rememberSaveable { mutableStateOf(0) }
     val activePage = if (page in settingsPages) page else 0
     LaunchedEffect(page) { if (page != activePage) page = activePage }
@@ -162,6 +162,7 @@ fun ZayonSettingsScreen(activity: Activity, onClose: () -> Unit) {
                     alpha = .90f
                     translationY = 6f * dp
                     panel = this
+                    onContentViewReady?.invoke(this)
                 }
             }, update = { host ->
                 val c = host.context

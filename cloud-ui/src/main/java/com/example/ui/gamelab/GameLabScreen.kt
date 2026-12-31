@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun GameLabScreen(onLaunch: (Intent) -> Unit) {
+fun GameLabScreen(onContentViewReady: ((View) -> Unit)? = null, onLaunch: (Intent) -> Unit) {
     val launch by rememberUpdatedState(onLaunch)
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val context = LocalContext.current.applicationContext
@@ -48,6 +48,7 @@ fun GameLabScreen(onLaunch: (Intent) -> Unit) {
                 val context = com.example.cloud.ui.CloudResources.wrap(hostContext)
             LayoutInflater.from(context).inflate(R.layout.activity_ff_game_lab, null).also { root ->
                 GameLab.bind(root) { launch(it) }
+                onContentViewReady?.invoke(root)
             }
         },
         update = { root ->

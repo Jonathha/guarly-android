@@ -15,8 +15,9 @@ internal object ProcessForegroundEntries : DefaultLifecycleObserver {
     val entry = mutableEntry.asStateFlow()
     private var registered = false
     private var backgroundAt: Long? = null
-    @Volatile private var foreground = false
-    internal fun isForeground(): Boolean = foreground
+    private val mutableForeground = MutableStateFlow(false)
+    val foreground = mutableForeground.asStateFlow()
+    internal fun isForeground(): Boolean = mutableForeground.value
 
     fun register() {
         if (registered) return
@@ -27,7 +28,7 @@ internal object ProcessForegroundEntries : DefaultLifecycleObserver {
     override fun onStart(owner: LifecycleOwner) {
         val now = android.os.SystemClock.elapsedRealtime()
         val next = tracker.onStart()
-        foreground = true
+        mutableForeground.value = true
         GameSpaceSession.onProcessForeground()
         val away = backgroundAt?.let { now - it }
         mutableEntry.value = next
@@ -39,7 +40,7 @@ internal object ProcessForegroundEntries : DefaultLifecycleObserver {
 
     override fun onStop(owner: LifecycleOwner) {
         tracker.onStop()
-        foreground = false
+        mutableForeground.value = false
         backgroundAt = android.os.SystemClock.elapsedRealtime()
         com.example.data.logs.AppLogStore.info("license",
             "Processo em segundo plano: entrada=${mutableEntry.value} pid=${android.os.Process.myPid()}")

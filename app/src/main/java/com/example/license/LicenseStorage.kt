@@ -200,6 +200,16 @@ internal object LicenseStorage {
         return true
     }
 
+    // Phase promotion has already been verified against the exact signed session.
+    // Preserve its original boot/wall/elapsed receipt and generation: confirmation
+    // is not renewal, and never establishes a new deadline.
+    @Synchronized
+    internal fun promoteGrantIfCurrent(context: Context, expected: SavedGrant, grant: String,
+                                        stillCurrent: () -> Boolean): Boolean {
+        if (!stillCurrent() || snapshot(context) != expected || expected.grant.isNullOrBlank()) return false
+        return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString("signed_grant",grant).commit()
+    }
+
     @Synchronized
     internal fun saveActivationIfCurrent(
         context: Context, expected: SavedGrant?, key: String, grant: String
@@ -231,6 +241,79 @@ internal object LicenseStorage {
             .putLong("grant_boot", bootCount(context) ?: -1L)
             .apply()
         generation++
+    }
+
+    // Reports contain a historical signed authorization, so keep the queue in
+    // the existing non-backed-up encrypted vault, not in logs or public files.
+    @Synchronized internal fun hasDeliverableIntegrityReports(context: Context): Boolean {
+        val prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        return prefs.all.keys.any { it.startsWith("integrity_report_") && deliverable(prefs,it) }
+    }
+
+    private fun rejectionKey(entry: String) = entry.replaceFirst("integrity_report_","integrity_rejected_")
+    private fun unavailableKey(entry: String) = entry.replaceFirst("integrity_report_","integrity_unavailable_")
+    private fun deliverable(prefs: android.content.SharedPreferences, entry: String) =
+        !prefs.getBoolean(rejectionKey(entry),false) && !prefs.getBoolean(unavailableKey(entry),false)
+
+    // A user reopening the app can retry inaccessible encrypted records once.
+    // Background jobs must not spin forever on records that cannot be decrypted.
+    @Synchronized internal fun reconsiderUnavailableIntegrityReports(context: Context) {
+        val prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        val keys=prefs.all.keys.filter { it.startsWith("integrity_unavailable_") }
+        if(keys.isNotEmpty()) prefs.edit().also { editor -> keys.forEach { editor.remove(it) } }.commit()
+    }
+
+    @Synchronized internal fun enqueueIntegrityReport(context: Context, id: String, body: String): Boolean {
+        require(body.toByteArray(Charsets.UTF_8).size <= 8192)
+        val prefs = context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        val keys=prefs.all.keys
+        val entry = "integrity_report_$id"
+        if (prefs.contains(entry)) return readIntegrityReport(prefs.getString(entry,null)) == body
+        // A permanent rejection retains the evidence but must not consume the
+        // active queue quota. Bound total retained storage; never silently evict.
+        val pending=keys.count { it.startsWith("integrity_report_") && deliverable(prefs,it) }
+        val retained=keys.count { it.startsWith("integrity_report_") || it.startsWith("integrity_failed_") }
+        if (pending >= 16 || retained >= 128) return false
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,getOrCreateKey())
+        val encrypted = cipher.doFinal(body.toByteArray(Charsets.UTF_8))
+        val sealed = Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+":"+Base64.encodeToString(encrypted,Base64.NO_WRAP)
+        return prefs.edit().putString(entry,sealed).commit()
+    }
+
+    private fun readIntegrityReport(sealed: String?): String? = runCatching {
+        val parts = checkNotNull(sealed).split(":",limit=2)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE,getOrCreateKey(),GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)))
+        String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),Charsets.UTF_8)
+    }.onFailure {
+        // Keep inaccessible evidence. Do not expose the payload or exception message.
+        com.example.data.logs.AppLogStore.error("integrity", "Registro pendente inacessível; evidência preservada: ${it.javaClass.simpleName}")
+    }.getOrNull()
+
+    @Synchronized internal fun pendingIntegrityReports(context: Context): List<Pair<String,String>> {
+        val prefs = context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        return prefs.all.entries.filter { it.key.startsWith("integrity_report_") && deliverable(prefs,it.key) }.sortedBy { it.key }.mapNotNull { entry ->
+            val body=readIntegrityReport(entry.value as? String)
+            if(body==null) prefs.edit().putBoolean(unavailableKey(entry.key),true).commit()
+            body?.let { entry.key to it }
+        }
+    }
+
+    @Synchronized internal fun acknowledgeIntegrityReport(context: Context, entry: String): Boolean {
+        require(entry.startsWith("integrity_report_"))
+        return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().remove(entry).remove(rejectionKey(entry)).remove(unavailableKey(entry)).commit()
+    }
+
+    @Synchronized internal fun markIntegrityReportRejected(context: Context, entry: String): Boolean {
+        require(entry.startsWith("integrity_report_"))
+        val prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        if (!prefs.contains(entry)) return false
+        // No removal without positive ACK. A definitive rejection is retained
+        // but paused to avoid unbounded requests for an irrecoverable record.
+        val marked=prefs.edit().putBoolean(rejectionKey(entry),true).commit()
+        if(marked) com.example.data.logs.AppLogStore.warn("integrity","Relatório recusado pelo servidor; evidência preservada localmente")
+        return marked
     }
 
     private fun getOrCreateKey(): SecretKey {

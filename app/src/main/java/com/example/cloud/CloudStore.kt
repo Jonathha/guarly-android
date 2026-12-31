@@ -156,6 +156,20 @@ internal class CloudStore(private val root: File, private val base: CloudBase,
         if (!module.encrypted()) valid(module)
         else encryptedFile(module.hash).let { it.isFile && !it.canWrite() && it.length() == CloudCipher.cacheSize(module.bytes) }
 
+    /** Only a runtime artifact already verified in this process can be
+     * classified as a measured change. Download/cache corruption is separately
+     * repairable and is not treated as a security incident. */
+    @Synchronized internal fun confirmedRuntimeMismatch(module: CloudModule): String? = runCatching {
+        if (!module.encrypted() || !protectedKind(module.kind) || cipherDigests[module.hash] == null || !permitted(module)) return null
+        val runtime=objectFile(module.hash,module.kind)
+        if(!runtime.isFile)return null
+        val size=runtime.length();val modified=runtime.lastModified()
+        val first=sha256(runtime)
+        if(first==module.hash)return null
+        val second=sha256(runtime)
+        first.takeIf{it==second && runtime.isFile && runtime.length()==size && runtime.lastModified()==modified}
+    }.getOrNull()
+
     @Synchronized fun valid(module: CloudModule): Boolean {
         if (requireEncryption && protectedKind(module.kind) && !module.encrypted()) return false
         if (module.encrypted()) {

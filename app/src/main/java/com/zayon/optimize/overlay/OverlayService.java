@@ -52,6 +52,11 @@ public class OverlayService extends Service {
     private kotlinx.coroutines.Job visualJob;
     private java.util.function.BooleanSupplier visualAccess;
     private boolean dismissed;
+    private String lastVisibleTarget;
+    private boolean lastVisibleExpanded;
+    private long lastVisibleRevision = -1L;
+    private boolean postGameReopened;
+    private final TerminalExitHandoff terminalExit = new TerminalExitHandoff();
 
     public String n;
     public final Handler i = new Handler(Looper.getMainLooper());
@@ -59,19 +64,45 @@ public class OverlayService extends Service {
     public final g7 o = new g7(6, this);
 
     public void panelState(CloudOverlaySession owner, String target, long since, boolean visible, boolean expanded) {
-        if (owner != h || dismissed || visualJob != null || n != null) return;
-        if (visible) VisualRecovery.remember(this, target, expanded, since);
+        if (owner != h || dismissed || visualJob != null || n != null || terminalExit.heldFor(owner)) return;
+        if (visible) {
+            lastVisibleTarget = target;
+            lastVisibleExpanded = expanded;
+            lastVisibleRevision = GameSpaceSession.activityRevision();
+            VisualRecovery.remember(this, target, expanded, since);
+        }
         else VisualRecovery.forget(this);
     }
 
     public void dismissPanel(CloudOverlaySession owner) {
         if (owner != h) return;
         dismissed = true;
+        lastVisibleTarget = null;
+        terminalExit.clear();
         VisualRecovery.forget(this);
     }
 
-    private void cancelRecovery() {
+    /** Record the existing watcher's proven terminal decision before its
+     * optional diagnostic/cleanup. Neither this method nor the recorder
+     * queries a game or starts a controller. Only the current owner may note it. */
+    public void noteTerminalExitEvidence(CloudOverlaySession owner) {
+        if (owner != h || !PostGameVisualRecoveryPolicy.eligible("game_closed",lastVisibleTarget != null,dismissed,postGameReopened) ||
+                lastVisibleRevision != GameSpaceSession.activityRevision() || !GameSpaceSession.activityAccess(lastVisibleRevision) ||
+                !Settings.canDrawOverlays(this) || visualJob != null) return;
+        terminalExit.note(owner, () -> VisualRecovery.rememberConfirmedExit(this,lastVisibleTarget,lastVisibleExpanded));
+    }
+
+    /** A resumed target or invalidated watcher disproves its pending handoff. */
+    public boolean retractTerminalExitEvidence(CloudOverlaySession owner) {
+        if (owner != h || !terminalExit.retract(owner)) return false;
         VisualRecovery.forget(this);
+        return true;
+    }
+
+    private void cancelRecovery() {
+        terminalExit.clear();
+        VisualRecovery.forget(this);
+        lastVisibleTarget = null;
         if (visualJob != null) visualJob.cancel(null);
         visualJob = null;
         visualAccess = null;
@@ -82,6 +113,43 @@ public class OverlayService extends Service {
         if (h != null && level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) {
             h.trimVisualCache();
         }
+    }
+
+    // The original controller already supplies a terminal, verified reason.
+    // No new privileged process query or launch is made by the visual handoff.
+    private boolean reopenVisualAfterExit(String reason) {
+        if (!PostGameVisualRecoveryPolicy.eligible(reason,lastVisibleTarget != null,dismissed,postGameReopened) ||
+                lastVisibleRevision != GameSpaceSession.activityRevision() || !GameSpaceSession.activityAccess(lastVisibleRevision) ||
+                !Settings.canDrawOverlays(this) || visualJob != null) return false;
+        final boolean expanded = lastVisibleExpanded;
+        final long revision = lastVisibleRevision;
+        // Old modules may not have recorded the STOP decision before calling us.
+        // Still record it before cleanup; a crash between cleanup and storage
+        // must not lose already-established evidence.
+        noteTerminalExitEvidence(h);
+        postGameReopened = true;
+        dismissed = true;
+        lastVisibleTarget = null;
+        if (!terminalExit.heldFor(h)) VisualRecovery.forget(this);
+        terminalExit.clear(); // The durable marker now owns the one-shot handoff.
+        sessionCheck.cancel();
+        try { closeCurrent(false); }
+        catch (RuntimeException | LinkageError failure) {
+            cleanupFailed = true;
+            VisualRecovery.forget(this);
+            com.example.data.logs.AppLogStore.error("overlay", "Falha ao encerrar painel anterior",failure);
+            return false;
+        }
+        if(cleanupFailed || h != null || windows != null) {
+            VisualRecovery.forget(this);
+            return false;
+        }
+        if(attempt != null) attempt.stopped(this,reason);
+        attempt = null;
+        p = q = false;
+        n = reason;
+        visualJob = VisualRecovery.beginAfterGameExit(this,expanded,revision);
+        return true;
     }
 
     boolean visualAllowed() {
@@ -292,6 +360,7 @@ public class OverlayService extends Service {
             sessionCheck.schedule(remaining);
             return;
         }
+        terminalExit.clear();
         VisualRecovery.forget(this);
         this.n = "session_expired";
         clearGameResolutionAccess();
@@ -469,6 +538,10 @@ public class OverlayService extends Service {
         q = false;
         this.n = null;
         dismissed = false;
+        postGameReopened = false;
+        terminalExit.clear();
+        lastVisibleTarget = null;
+        lastVisibleRevision = -1L;
         OverlayWindowTracker current = new OverlayWindowTracker((WindowManager) getSystemService(WINDOW_SERVICE));
         this.windows = current;
         CloudOverlayEntry entry = createOverlayEntry();
@@ -482,6 +555,7 @@ public class OverlayService extends Service {
         this.h = entry.create(this, current, stringExtra, reason -> {
             if (this.windows != current) return;
             clearGameResolutionAccess();
+            if (reopenVisualAfterExit(reason)) return;
             dismissPanel(h);
             this.n = reason;
             stopSelf();

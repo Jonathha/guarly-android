@@ -14,7 +14,18 @@ data class CloudOffer(val status: String, val revision: String?, val manifest: S
                       val proofServerTime: Long? = null, val proofReceivedElapsedMs: Long? = null,
                       val downloadExpiresAtSeconds: Long? = null,
                       internal val cacheKey: CloudCacheKey? = null,
-                      internal val malformedCacheKey: Boolean = false) {
+                      internal val malformedCacheKey: Boolean = false,
+                      internal val sessionProtocol: Int = 0,
+                      internal val sessionToken: String? = null,
+                      internal val parentSessionId: String? = null) {
+    internal fun matchesSession(contract: com.example.license.SessionLeaseContract): Boolean {
+        val id = sessionId() ?: return false
+        return sessionProtocol == contract.protocol && contract.matches(id, revision)
+    }
+    internal fun sessionId(): String? = grant?.let { bearer ->
+        java.security.MessageDigest.getInstance("SHA-256").digest(bearer.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
     /** An HTTPS server time is only a clock hint, never authorization. */
     internal fun proofTime(): Long {
         val server = proofServerTime
@@ -57,7 +68,8 @@ data class CloudOffer(val status: String, val revision: String?, val manifest: S
             val cacheKey = CloudCacheKey.decode(json?.opt("cacheKey") as? String)
             return CloudOffer(status, revision, manifest, grant, serverTime,
                 serverTime?.let { SystemClock.elapsedRealtime() },expiresAt,cacheKey,
-                malformedCacheKey = json?.has("cacheKey") == true && cacheKey == null)
+                malformedCacheKey = json?.has("cacheKey") == true && cacheKey == null,
+                sessionProtocol = json?.optInt("sessionProtocol",0) ?: 0)
         }
     }
 }
@@ -99,6 +111,7 @@ internal object CloudSignalPolicy {
 
 internal class CloudHttpError(val status: Int, val code: String) : Exception("HTTP $status ${code.take(60)}")
 internal class CloudStaleSession : Exception("A sessão mudou durante a atualização.")
+internal class VerifiedArtifactMismatch(val kind: String,val revision: String,val expected: String,val actual: String) : Exception("SHA de artefato verificado divergente")
 internal class CloudIntegrityError : Exception("A integridade do arquivo da atualização não foi confirmada.")
 
 internal object CloudTransport {
@@ -134,20 +147,27 @@ internal object CloudTransport {
             if (status !in 200..299) throw CloudHttpError(status,json?.optString("code").orEmpty())
             if (json == null) throw CloudIntegrityError()
             if (json.opt("success") != true) throw CloudHttpError(status,json.optString("code"))
-            val next = CloudOffer.read(json.optJSONObject("cloud"))
+            val next = CloudOffer.read(json.optJSONObject("cloud")).copy(
+                sessionToken = json.optString("signedToken").takeIf { it.isNotBlank() })
             if (next.malformedCacheKey) throw CloudIntegrityError()
             if (next.status == "current" && (next.grant == null || next.grant == grant)) next.copy(grant = grant,
                 proofServerTime = next.proofServerTime ?: offer.proofServerTime,
                 proofReceivedElapsedMs = next.proofReceivedElapsedMs ?: offer.proofReceivedElapsedMs,
                 downloadExpiresAtSeconds = next.downloadExpiresAtSeconds ?: offer.downloadExpiresAtSeconds,
-                cacheKey = next.cacheKey ?: offer.cacheKey) else next
+                cacheKey = next.cacheKey ?: offer.cacheKey,
+                sessionProtocol = if (next.sessionProtocol == 0) offer.sessionProtocol else next.sessionProtocol,
+                sessionToken = next.sessionToken ?: offer.sessionToken, parentSessionId = offer.parentSessionId)
+            else if (offer.sessionProtocol == com.example.license.SessionLeaseContract.VERSION && next.sessionProtocol == offer.sessionProtocol && next.grant != grant)
+                next.copy(parentSessionId=offer.sessionId()) else next
         } finally { connection.disconnect() }
     }
+
+    internal data class Confirmation(val signedToken: String?,val account: JSONObject?)
 
     fun confirm(offer: CloudOffer, manifest: CloudManifest, measurement: String,
                 validSession: () -> Boolean,
                 signer: (ByteArray) -> ByteArray = com.example.license.DeviceAttestation::signExistingCloudProof,
-                open: (String) -> HttpURLConnection = { path -> url(path).openConnection() as HttpURLConnection }) {
+                open: (String) -> HttpURLConnection = { path -> url(path).openConnection() as HttpURLConnection }): Confirmation {
         require(manifest.hasSecurityStage() && manifest.downloadProofVersion == DOWNLOAD_PROOF_VERSION &&
             offer.revision == manifest.revision)
         val catalog = requireNotNull(manifest.apkCatalog)
@@ -187,6 +207,44 @@ internal object CloudTransport {
             if (status !in 200..299) throw CloudHttpError(status, json?.optString("code").orEmpty())
             if (json == null || json.opt("success") != true || json.opt("confirmed") != true) throw CloudIntegrityError()
             if (!validSession()) throw CloudStaleSession()
+            return Confirmation(json.optString("signedToken").takeIf { it.isNotBlank() },json.optJSONObject("account"))
+        } finally { connection.disconnect() }
+    }
+
+    fun renewSession(offer: CloudOffer, validSession: () -> Boolean,
+                     signer: (ByteArray) -> ByteArray = com.example.license.DeviceAttestation::signExistingCloudProof,
+                     open: (String) -> HttpURLConnection = { path -> url(path).openConnection() as HttpURLConnection }): CloudOffer {
+        require(offer.sessionProtocol == com.example.license.SessionLeaseContract.VERSION)
+        val grant = offer.grant ?: throw CloudHttpError(401,"TOKEN_REQUIRED")
+        val path = "/api/cloud-update/renew"
+        val body = "{}".toByteArray(Charsets.UTF_8)
+        if (!validSession()) throw CloudStaleSession()
+        val connection = open(path).apply {
+            requestMethod = "POST"; instanceFollowRedirects = false; useCaches = false; doOutput = true
+            connectTimeout = 12_000; readTimeout = 12_000
+            setRequestProperty("Authorization", "Bearer $grant")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+            setFixedLengthStreamingMode(body.size)
+        }
+        return try {
+            CloudRequestProof.apply(connection,"POST",path,grant,body=body,timeSeconds=offer.proofTime(),signer=signer)
+            if (!validSession()) throw CloudStaleSession()
+            connection.outputStream.use { it.write(body) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = try { BoundedJsonResponse.read(stream,BoundedJsonResponse.NORMAL_BYTES) }
+                catch (e: java.io.IOException) { if (status !in 200..299) throw CloudHttpError(status,""); throw e }
+            val json = runCatching { JSONObject(text) }.getOrNull()
+            if (status !in 200..299) throw CloudHttpError(status,json?.optString("code").orEmpty())
+            if (json?.opt("success") != true) throw CloudIntegrityError()
+            val next = CloudOffer.read(json.optJSONObject("cloud"))
+            val token = json.optString("signedToken").takeIf { it.isNotBlank() } ?: throw CloudIntegrityError()
+            if (next.status != "current" || next.revision != offer.revision || next.grant != grant ||
+                next.sessionProtocol != offer.sessionProtocol || next.downloadExpiresAtSeconds == null ||
+                next.cacheKey != null || next.malformedCacheKey) throw CloudIntegrityError()
+            if (!validSession()) throw CloudStaleSession()
+            next.copy(manifest=offer.manifest,cacheKey=offer.cacheKey,sessionToken=token)
         } finally { connection.disconnect() }
     }
 
@@ -195,6 +253,7 @@ internal object CloudTransport {
               signer: (ByteArray) -> ByteArray = com.example.license.DeviceAttestation::signExistingCloudProof,
               open: (String) -> HttpURLConnection = { path -> url(path).openConnection() as HttpURLConnection }) {
         if (!validSession()) throw CloudStaleSession()
+        store.confirmedRuntimeMismatch(module)?.let { throw VerifiedArtifactMismatch("module_sha_mismatch",manifest.revision,module.hash,it) }
         if (store.valid(module)) { progress(module.bytes); return }
         val partial = store.partial(module.hash)
         val transferSize = module.transferSize()

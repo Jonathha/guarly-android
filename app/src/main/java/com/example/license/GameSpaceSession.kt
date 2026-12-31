@@ -153,13 +153,14 @@ internal object GameSpaceSession {
 
     @Synchronized
     internal fun publish(deadline: LicenseClient.GrantDeadline, expectedRevision: Long): Boolean {
-        if (revision() != expectedRevision) return false
+        if (revision() != expectedRevision || deadline.provisional) return false
         set(deadline)
         return true
     }
 
     @Synchronized
     fun set(deadline: LicenseClient.GrantDeadline?) {
+        require(deadline?.provisional != true) { "Provisional session cannot authorize protected features" }
         current.set(deadline)
         continuationOnly = false
         if (deadline == null) {

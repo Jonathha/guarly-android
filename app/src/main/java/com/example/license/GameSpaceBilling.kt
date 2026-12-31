@@ -25,6 +25,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import com.example.data.logs.AppLogStore
 
 /** One signed FF debit per game launch, including retries after a lost response. */
@@ -32,6 +35,7 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
     private companion object {
         val ownership = GameSpaceLaunchOwnership()
         val settlement = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val preparationMutex = Mutex()
     }
 
     private val context by lazy { activity.applicationContext }
@@ -42,6 +46,9 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
     @Volatile private var slot = ""
 
     private var balanceJob: Job? = null
+    private var prefetchJob: Job? = null
+    private val prefetchGeneration = AtomicLong()
+    private val preparedBilling = PreparedBillingAdmission<CreditsClient.GameSpaceAdmissionResult>()
     private var dispatchingAttempt: GameSpaceLaunchOwnership.Attempt? = null
 
     fun showBalance(view: TextView) {
@@ -71,6 +78,49 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
     }
 
     private fun ready() = readinessIssue() == null
+
+    /** Prepare only the existing no-debit billing reservation for the game
+     * explicitly selected to open this Activity. No launch, graphics, overlay
+     * or other Game Space operation is dispatched by this method. */
+    fun prefetchBilling(target: String?) {
+        if (target.isNullOrBlank() || !ready() || activity.w0 || prefetchJob?.isActive == true ||
+            !PlaytimeCollector.hasUsageAccess(context)) return
+        cancelBillingPrefetch()
+        val generation = prefetchGeneration.get()
+        val revision = GameSpaceSession.revision()
+        prefetchJob = activity.lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    preparationMutex.withLock {
+                        fun current() = generation == prefetchGeneration.get() && ProcessForegroundEntries.isForeground() &&
+                            activity.hasSessionAccess() && GameSpaceSession.revision() == revision
+                        if (!current() || context.packageManager.getLaunchIntentForPackage(target) == null) return@withLock
+                        val key = LicenseStorage.readLicenseKey(context) ?: return@withLock
+                        val name = CreditsClient.scope(key)+":"+target
+                        // Never reconcile a dispatched/ambiguous start here. The
+                        // prefetch is strictly a zero-debit prepare, not settlement.
+                        if (pending.getBoolean("$name:sent",false) || pending.getLong("$name:dispatch",0L) != 0L) return@withLock
+                        val id = pending.getString(name,null) ?: UUID.randomUUID().toString()
+                        if (!pending.edit().putString(name,id).commit() || !current()) return@withLock
+                        val result = CreditsClient.consumeGameSpace(context,target,id,key)
+                        val permit = result.admission ?: return@withLock
+                        if (!result.result.ok || !permit.isUnexpired() || !current() ||
+                            LicenseStorage.readLicenseKey(context) != key || pending.getString(name,null) != id ||
+                            pending.getBoolean("$name:sent",false) || pending.getLong("$name:dispatch",0L) != 0L) return@withLock
+                        preparedBilling.store(PreparedBillingAdmission.Scope(name,revision,id,generation),result,permit::isUnexpired)
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Optional prefetch failure falls back to the existing explicit tap path. */ }
+        }
+    }
+
+    fun cancelBillingPrefetch() {
+        prefetchGeneration.incrementAndGet()
+        prefetchJob?.cancel()
+        prefetchJob = null
+        preparedBilling.clear()
+    }
 
     fun authorize(target: String, proceed: Runnable) {
         // A duplicate call must not replace the active attempt's notice or unlock its button.
@@ -224,7 +274,10 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
     private fun unavailable(text: String) = CreditsClient.GameSpaceAdmissionResult(
         CreditsClient.Result(false, null, null, "Indisponível", text), null)
 
-    private suspend fun request(target: String, sessionRevision: Long): CreditsClient.GameSpaceAdmissionResult {
+    private suspend fun request(target: String, sessionRevision: Long): CreditsClient.GameSpaceAdmissionResult =
+        preparationMutex.withLock { requestLocked(target, sessionRevision) }
+
+    private suspend fun requestLocked(target: String, sessionRevision: Long): CreditsClient.GameSpaceAdmissionResult {
         if (context.packageManager.getLaunchIntentForPackage(target) == null) {
             AppLogStore.warn("billing", "Game Space não iniciado: jogo sem atividade de início ($target)")
             return unavailable("O jogo não está disponível para abrir.")
@@ -259,6 +312,8 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
         // Only a completed settlement or an expired unsent attempt clears the old ID. Preparing this tap costs nothing.
         val id = pending.getString(slot, null) ?: UUID.randomUUID().toString()
         check(pending.edit().putString(slot, id).commit())
+        if (sameSession() && !pending.getBoolean("$slot:sent",false) && pending.getLong("$slot:dispatch",0L)==0L)
+            preparedBilling.take(PreparedBillingAdmission.Scope(slot,sessionRevision,id,prefetchGeneration.get()))?.let { return it }
         fun unsent() = !pending.getBoolean("$slot:sent", false) && pending.getLong("$slot:dispatch", 0L) == 0L
         suspend fun prepare(requestId: String): CreditsClient.GameSpaceAdmissionResult {
             currentCoroutineContext().ensureActive()

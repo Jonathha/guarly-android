@@ -42,18 +42,38 @@ object LicenseClient {
         val cloud: com.example.cloud.CloudOffer? = null,
         internal val cloudKeyFingerprint: String? = null,
         val commercialAccess: CommercialAccess = CommercialAccess.UNAVAILABLE,
-        internal val commercialPlanEndsAt: Long? = null
+        internal val commercialPlanEndsAt: Long? = null,
+        internal val sessionRenewal: Boolean = false
     ) {
         override fun toString() = "ActivationResult(success=$success, offline=$offline, rejected=$rejected, temporary=$temporary)"
     }
 
     /** Never extend access when the wall clock moves backwards during this boot. */
     data class GrantDeadline(val wallMs: Long, val elapsedMs: Long) {
+        internal var session: SessionLeaseContract? = null
+            private set
+        internal fun withSession(value: SessionLeaseContract?) = apply { session = value }
+        internal val provisional get() = session?.phase == SessionLeaseContract.Phase.PROVISIONAL
+        internal fun renewalDelayMs(): Long {
+            val contract = session ?: return minOf(5 * 60_000L, (remainingMs() - 60_000L).coerceAtLeast(1L))
+            return contract.renewalDelay(SystemClock.elapsedRealtime(),wallMs,elapsedMs,remainingMs())
+        }
         fun remainingMs(): Long =
             minOf(wallMs - System.currentTimeMillis(), elapsedMs - SystemClock.elapsedRealtime())
     }
 
     private const val MAX_SIGNED_REFRESH_MS = 15 * 60_000L
+
+    private fun negotiatedSession(payload: JSONObject): SessionLeaseContract? {
+        if (!payload.has("sessionProtocol")) return null
+        return SessionLeaseContract.create(payload.optInt("sessionProtocol"), payload.optString("sessionPhase"),
+            payload.optString("sessionId"), payload.optString("sessionRevision"), payload.optLong("timestamp"),
+            payload.optLong("renewAt"), payload.optLong("refreshAfter"))
+            ?: throw IllegalArgumentException("Invalid signed session contract")
+    }
+
+    private fun signedWindow(payload: JSONObject): Long =
+        if (negotiatedSession(payload) != null) SessionLeaseContract.TTL_MS else MAX_SIGNED_REFRESH_MS
 
     /**
      * Resultado da consulta de existência da KEY. Não autoriza nada: apenas decide se vale iniciar a
@@ -78,7 +98,7 @@ object LicenseClient {
         if (verifyGrantError(context, grant) != null) return false
         return runCatching {
             val payload = decodePayload(grant)
-            payload.optString("key") == key &&
+            payload.optString("key") == key && negotiatedSession(payload)?.phase != SessionLeaseContract.Phase.PROVISIONAL &&
                 CommercialDecision.fromVerifiedPayload(payload, System.currentTimeMillis()).access == CommercialAccess.ACTIVE
         }.getOrDefault(false)
     }
@@ -93,16 +113,19 @@ object LicenseClient {
             val payload = decodePayload(grant)
             val issuedAt = payload.optLong("timestamp", 0)
             val refreshAfter = payload.optLong("refreshAfter", 0)
+            val contract = negotiatedSession(payload)
+            if (contract?.phase == SessionLeaseContract.Phase.PROVISIONAL) return null
+            val maxWindow = signedWindow(payload)
             if (payload.optString("key") != saved.key ||
                 issuedAt <= 0 || issuedAt > receipt.wallMs || issuedAt > System.currentTimeMillis() ||
-                refreshAfter <= issuedAt || refreshAfter - issuedAt > MAX_SIGNED_REFRESH_MS ||
+                refreshAfter <= issuedAt || refreshAfter - issuedAt > maxWindow ||
                 LicenseStorage.snapshot(context) != saved
             ) return null
             val commercial = CommercialDecision.fromVerifiedPayload(payload, System.currentTimeMillis())
             if (commercial.access != CommercialAccess.ACTIVE) return null
             val wallDeadline = minOf(grantExpiryMs(payload), refreshAfter, commercial.planEndsAt ?: Long.MAX_VALUE)
-            val originalRemaining = (wallDeadline - receipt.wallMs).coerceAtMost(MAX_SIGNED_REFRESH_MS)
-            GrantDeadline(wallDeadline, receipt.elapsedMs + originalRemaining).takeIf { it.remainingMs() > 0 }
+            val originalRemaining = (wallDeadline - receipt.wallMs).coerceAtMost(maxWindow)
+            GrantDeadline(wallDeadline, receipt.elapsedMs + originalRemaining).withSession(contract).takeIf { it.remainingMs() > 0 }
         }.getOrNull()
     }
 
@@ -112,10 +135,12 @@ object LicenseClient {
         val refreshAfter = payload.optLong("refreshAfter", 0)
         val wall = minOf(grantExpiryMs(payload), refreshAfter,
             commercial.planEndsAt?.takeIf { commercial.access == CommercialAccess.ACTIVE } ?: Long.MAX_VALUE)
-        val signedWindow = if (issuedAt > 0) (wall - issuedAt).coerceAtMost(MAX_SIGNED_REFRESH_MS)
-            else MAX_SIGNED_REFRESH_MS // older, but just confirmed online
+        val contract = negotiatedSession(payload)
+        val maximum = signedWindow(payload)
+        val signedWindow = if (issuedAt > 0) (wall - issuedAt).coerceAtMost(maximum)
+            else maximum // older, but just confirmed online
         val left = minOf(wall - now, signedWindow)
-        return if (left > 0) GrantDeadline(wall, SystemClock.elapsedRealtime() + left) else null
+        return if (left > 0) GrantDeadline(wall, SystemClock.elapsedRealtime() + left).withSession(contract) else null
     }
 
     /** Consulta somente se a KEY existe no banco do Worker (POST /api/keys/exists). */
@@ -213,6 +238,7 @@ object LicenseClient {
         val snapshot = LicenseStorage.snapshot(context)
             ?: return ActivationResult(false, "Nenhuma chave de licença foi salva neste dispositivo.")
         return activateInternal(context, snapshot.key, onProgress, signingPreflight = signingPreflight,
+            stillCurrent = stillCurrent,
             onDenied = { message -> invalidateCurrentSession(context, snapshot.key, revision, message) }
         ) { grant ->
             LicenseStorage.updateGrantIfCurrent(context, snapshot, grant) {
@@ -249,6 +275,7 @@ object LicenseClient {
         licenseKey: String,
         onProgress: (Int, String) -> Unit,
         signingPreflight: SigningPreflight? = null,
+        stillCurrent: () -> Boolean = { true },
         onDenied: (String) -> Unit,
         updateGrant: (String) -> Boolean
     ): ActivationResult {
@@ -270,7 +297,11 @@ object LicenseClient {
             phaseStarted = now
             phase = next
         }
+        fun requireCurrent() {
+            if (!stillCurrent()) throw java.util.concurrent.CancellationException("Validation no longer current")
+        }
         return try {
+            requireCurrent()
             onProgress(5, "Conferindo a configuração criptográfica do servidor")
             val prepared = signingPreflight?.takeIf { it.error == null && it.fresh() }
             val signingError = if (prepared != null) prepared.error else verifyWorkerSigningKey()
@@ -297,6 +328,7 @@ object LicenseClient {
             nextPhase("desafio")
             onProgress(22, "Solicitando desafio de segurança")
             var challengeStatus = 0
+            requireCurrent()
             val challenge = postJson("/api/keys/challenge", JSONObject().put("publicKey", publicKey)) { challengeStatus = it; challengeHttp = it }
             if (SessionPolicy.temporary(challengeStatus)) {
                 com.example.data.logs.AppLogStore.warn("license", "Servidor indisponível na etapa de desafio: HTTP $challengeStatus")
@@ -333,6 +365,7 @@ object LicenseClient {
             )
             val requestBody = JSONObject()
                 .put("key", cleanKey)
+                .put("sessionProtocol", SessionLeaseContract.VERSION)
                 .put("publicKey", sessionPublicKey)
                 .put("identityPublicKey", publicKey)
                 .put("identityProofSignature", Base64.encodeToString(identityProof, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
@@ -367,6 +400,7 @@ object LicenseClient {
             nextPhase("servidor")
             onProgress(54, "Validando licença e registrando dispositivo")
             var verificationStatus = 0
+            requireCurrent()
             val response = postJson("/api/keys/verify", requestBody) { verificationStatus = it; verifyHttp = it }
             nextPhase("confirmaçãoLocal")
             onProgress(72, "Conferindo autorização assinada pelo servidor")
@@ -411,22 +445,35 @@ object LicenseClient {
                     com.example.data.logs.AppLogStore.warn("license", "A autorização recebida não contém um prazo válido")
                     return ActivationResult(false, "A autorização expirou ou não contém um prazo válido.")
                 }
+            val offer = if (commercial.access == CommercialAccess.ACTIVE) com.example.cloud.CloudOffer.read(response.optJSONObject("cloud")) else null
+            val contract = deadline.session
+            if (commercial.access == CommercialAccess.ACTIVE && contract == null) {
+                offer?.cacheKey?.clear()
+                return ActivationResult(false,"O servidor ainda não confirmou o protocolo seguro de sessão.",temporary=true)
+            }
+            if (contract != null && (contract.phase != SessionLeaseContract.Phase.PROVISIONAL ||
+                    offer == null || !offer.matchesSession(contract))) {
+                offer?.cacheKey?.clear()
+                return ActivationResult(false, "Autorização provisória incompatível com a Nuvem.")
+            }
             if (payload.optString("key") != cleanKey || !updateGrant(signedToken)) {
                 com.example.data.logs.AppLogStore.warn("license", "Autorização descartada: sessão mudou durante a validação")
                 return ActivationResult(false, "A sessão de licença mudou durante a validação.", temporary = true)
             }
-            // Data only. The verified signed grant above remains the sole authorization.
-            CreditsClient.receiveAccount(context, cleanKey, response.optJSONObject("account"), walletRevision)
+            // Do not make wallet data from a provisional response available,
+            // even if a stale server response unexpectedly contains it. The
+            // definitive confirmation can carry the account without another request.
+            if (contract?.phase == SessionLeaseContract.Phase.PROVISIONAL) CreditsClient.clearConfirmation()
+            else CreditsClient.receiveAccount(context, cleanKey, response.optJSONObject("account"), walletRevision)
             ActivationResult(true, response.optString("message", "Licença ativada com sucesso."), grant = deadline,
-                cloud = if (commercial.access == CommercialAccess.ACTIVE)
-                    com.example.cloud.CloudOffer.read(response.optJSONObject("cloud")) else null,
+                cloud = offer,
                 cloudKeyFingerprint = com.example.cloud.CloudUpdateCoordinator.keyFingerprint(cleanKey),
                 commercialAccess = commercial.access, commercialPlanEndsAt = commercial.planEndsAt)
                 .also { validationConfirmed = true }
         } catch (error: Exception) {
             validationCancelled = error is java.util.concurrent.CancellationException
-            if (!validationCancelled)
-                com.example.data.logs.AppLogStore.error("license", "Falha na etapa $phase: ${error.javaClass.simpleName}")
+            if (validationCancelled) throw error
+            com.example.data.logs.AppLogStore.error("license", "Falha na etapa $phase: ${error.javaClass.simpleName}")
             if (error is java.net.SocketTimeoutException) ActivationResult(false, LOOKUP_TIMEOUT_MESSAGE, temporary = true)
             else if (isNetworkError(error)) ActivationResult(false, OFFLINE_MESSAGE, offline = true)
             else if (error is java.io.IOException || error is org.json.JSONException)
@@ -443,6 +490,71 @@ object LicenseClient {
         }
     }
 
+    /** Decode only after Ed25519, identity, commercial entitlement and scope checks. */
+    private fun verifiedNegotiatedDeadline(context: Context, key: String, offer: com.example.cloud.CloudOffer,
+                                            token: String): GrantDeadline? = runCatching {
+        if (verifyGrantError(context, token) != null) return null
+        val payload = decodePayload(token)
+        if (payload.optString("key") != key) return null
+        val access = CommercialDecision.fromVerifiedPayload(payload, System.currentTimeMillis())
+        if (access.access != CommercialAccess.ACTIVE) return null
+        val deadline = freshGrantDeadline(payload, access) ?: return null
+        val contract = deadline.session ?: return null
+        if (!offer.matchesSession(contract)) return null
+        deadline
+    }.getOrNull()
+
+    internal fun confirmedNegotiatedSession(context: Context, key: String, offer: com.example.cloud.CloudOffer,
+                                             prior: GrantDeadline, provisionalToken: String, signedToken: String): GrantDeadline? {
+        val previous = verifiedNegotiatedDeadline(context,key,offer,provisionalToken) ?: return null
+        val confirmation = verifiedNegotiatedDeadline(context,key,offer,signedToken) ?: return null
+        val old = prior.session ?: return null
+        val candidate = previous.session ?: return null
+        val final = confirmation.session ?: return null
+        val sameSession = candidate.matches(old.sessionId,old.revision)
+        val authenticatedRotation = old.phase == SessionLeaseContract.Phase.DEFINITIVE && offer.parentSessionId == old.sessionId
+        if ((!sameSession && !authenticatedRotation) ||
+            !(final.confirms(candidate) || (candidate.phase == SessionLeaseContract.Phase.DEFINITIVE && final == candidate)) || candidate.issuedAt != old.issuedAt ||
+            candidate.expiresAt > old.expiresAt || prior.remainingMs() <= 0L ||
+            confirmation.wallMs > prior.wallMs) return null
+        // The confirmation changes phase, never the original signed interval.
+        return GrantDeadline(minOf(prior.wallMs,confirmation.wallMs),minOf(prior.elapsedMs,confirmation.elapsedMs)).withSession(final)
+    }
+
+    internal fun verifiedNegotiatedRenewal(context: Context, key: String, offer: com.example.cloud.CloudOffer,
+                                           prior: GrantDeadline): ActivationResult? {
+        val signed = offer.sessionToken ?: return null
+        val next = verifiedNegotiatedDeadline(context,key,offer,signed) ?: return null
+        val previous = prior.session ?: return null
+        if (next.session?.renews(previous) != true || prior.remainingMs() <= 0L) return null
+        val commercial = CommercialDecision.fromVerifiedPayload(decodePayload(signed),System.currentTimeMillis())
+        return ActivationResult(true,"Sessão renovada",grant=next,cloud=offer,
+            cloudKeyFingerprint=com.example.cloud.CloudUpdateCoordinator.keyFingerprint(key),
+            commercialAccess=commercial.access,commercialPlanEndsAt=commercial.planEndsAt,sessionRenewal=true)
+    }
+
+    internal fun createIntegrityReport(context: Context, offer: com.example.cloud.CloudOffer, token: String,
+                                       kind: String, expected: String, actual: String): Pair<String,String>? = runCatching {
+        if (kind !in setOf("apk_sha_mismatch","module_sha_mismatch") || expected == actual || !com.example.cloud.SHA256.matches(expected) || !com.example.cloud.SHA256.matches(actual) ||
+            verifyGrantError(context,token) != null) return null
+        val payload = decodePayload(token)
+        val session = negotiatedSession(payload) ?: return null
+        if (!offer.matchesSession(session)) return null
+        val id = java.util.UUID.randomUUID().toString()
+        val at = System.currentTimeMillis()
+        if (at < session.issuedAt) return null
+        val data = JSONObject().put("id",id).put("sessionId",session.sessionId).put("revisionId",session.revision)
+            .put("occurredAt",at).put("kind",kind).put("expectedSha256",expected).put("actualSha256",actual)
+        fun encode(bytes: ByteArray) = Base64.encodeToString(bytes,Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        val encoded = encode(data.toString().toByteArray(Charsets.UTF_8))
+        val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        val message = "guarly-integrity-report-v1\n$digest\n$encoded".toByteArray(Charsets.UTF_8)
+        val identity = DeviceAttestation.identity().keyPair.public.encoded
+        val signature = encode(com.example.cloud.CloudRequestProof.p1363(DeviceAttestation.signExistingCloudProof(message)))
+        id to JSONObject().put("leaseToken",token).put("identityPublicKey",encode(identity)).put("reportPayload",encoded)
+            .put("signature",signature).toString()
+    }.getOrNull()
+
     /** An authenticated protected endpoint only requests a new signed decision. It cannot
      * declare this KEY invalid or manufacture a commercial screen from unsigned JSON. */
     internal fun requireCommercialRevalidation(context: Context, key: String, revision: Long,
@@ -458,6 +570,7 @@ object LicenseClient {
     }
 
     internal fun renewCloudManifest(context: Context, key: String, revision: Long, generation: Long,
+                                    mayRequest: () -> Boolean = { true },
                                     stillCurrent: () -> Boolean): com.example.cloud.CloudOffer {
         if (!stillCurrent() || GameSpaceSession.revision() != revision || LicenseStorage.readLicenseKey(context) != key)
             throw com.example.cloud.CloudStaleSession()
@@ -469,6 +582,7 @@ object LicenseClient {
         fun encoded(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         val publicKey = encoded(identity.keyPair.public.encoded)
         var status = 0
+        if (!mayRequest()) throw com.example.cloud.CloudStaleSession()
         val challenge = postJson("/api/credits/challenge", JSONObject().put("publicKey", publicKey)) { status = it }
         if (status !in 200..299 || challenge.opt("success") != true)
             throw com.example.cloud.CloudHttpError(status, challenge.optString("code"))
@@ -489,6 +603,7 @@ object LicenseClient {
                 .put("attestationChain", session.chain).put("identityAttestationChain", identity.chain)
                 .put("report", ClientReport.build(context, ClientReport.PURPOSE_UPDATE, key, id, nonce, sessionPublicKey))
             com.example.cloud.CloudUpdateCoordinator.requestFields(context, body)
+            if (!mayRequest()) throw com.example.cloud.CloudStaleSession()
             val response = postJson("/api/cloud-update/manifest", body) { status = it }
             if (SessionPolicy.protectedDenied(status, response.opt("success"), response.optString("code"))) {
                 if (stillCurrent()) invalidateCloudSession(context, key, revision, generation)
@@ -636,6 +751,7 @@ object LicenseClient {
             if (payload.optInt("version") != 2 || !payload.optBoolean("authorized")) {
                 return "O servidor assinou uma autorização em formato incompatível com este APK."
             }
+            negotiatedSession(payload) // Reject unknown or malformed negotiated signed fields.
             if (payload.optString("deviceId") != deviceId(context)) {
                 return "A autorização recebida pertence a outro dispositivo. Nenhum acesso foi liberado."
             }

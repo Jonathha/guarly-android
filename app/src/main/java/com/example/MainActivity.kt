@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
         pendingActivationRequest = savedInstanceState?.getBoolean("pendingActivationRequest") ?: false
         acceptActivationIntent(intent)
         com.example.data.logs.AppLogStore.install(applicationContext)
+        com.example.license.IntegrityReportQueue.start(applicationContext)
         AppLogStore.diagnostic("startup", "MainActivity.onCreate", "Abertura iniciada")
         checkInstallation()
         lifecycleScope.launch(Dispatchers.IO) {
@@ -219,8 +220,11 @@ class MainActivity : ComponentActivity() {
             MyApplicationTheme {
                 Box(Modifier.fillMaxSize()) {
                     if (trusted && !integrityPending) {
-                        com.example.license.LicenseGate { remoteConfirmed ->
-                            com.example.cloud.ui.CloudUiHost(remoteConfirmed = remoteConfirmed)
+                        com.example.license.LicenseGate { remoteConfirmed, initialRoute, waitingPresentation, onInitialRouteApplied, onActiveRouteChanged ->
+                            com.example.cloud.ui.CloudUiHost(remoteConfirmed = remoteConfirmed,
+                                initialRoute = initialRoute, waitingPresentation = waitingPresentation,
+                                onInitialRouteApplied = onInitialRouteApplied,
+                                onActiveRouteChanged = onActiveRouteChanged)
                         }
                     } else if (integrityPending && !integritySlow) {
                         Box(

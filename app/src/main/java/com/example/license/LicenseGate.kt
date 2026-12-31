@@ -2,6 +2,10 @@ package com.example.license
 
 import android.content.Context
 import com.example.basepatch.StartupPresentation
+import com.example.cloud.ui.ProvisionalHome
+import com.example.cloud.ui.ProvisionalHomeNavigation
+import com.example.cloud.ui.ProvisionalHomePresentation
+import com.example.cloud.ui.ProvisionalHomeRoute
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.animation.AnimatedVisibility
@@ -131,6 +135,8 @@ internal class LicenseGateState : ViewModel() {
     var commercialAccess by mutableStateOf(CommercialAccess.UNAVAILABLE)
     var commercialPlanEndsAt: Long? = null
     var purchaseReturnPending = false
+    // Presentation-only witness of an actual prior Home draw for this KEY.
+    var priorHome by mutableStateOf(false)
     // The earlier feature grant, if any, is retained solely for an already
     // launched game until the original signed deadline or foreground return.
     private var continuedGameGrant: LicenseClient.GrantDeadline? = null
@@ -144,7 +150,8 @@ internal class LicenseGateState : ViewModel() {
         signingEntry = entry
         signingCheck = viewModelScope.async(Dispatchers.IO) {
             try {
-                if (LicenseStorage.hasFinalPresentationMarker(context) && isOnline(context))
+                if (LicenseStorage.hasFinalPresentationMarker(context) && isOnline(context) &&
+                    ProcessForegroundEntries.isForeground())
                     LicenseClient.prepareSigningPreflight()
                 else null
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -181,7 +188,9 @@ internal class LicenseGateState : ViewModel() {
         if (!(if (active) acceptCloud() else suspendCloud()) || !current()) return false
         // A signed KEY can be valid without granting any protected functionality.
         // In particular, no blocked result is ever passed to the cloud authorizer.
-        if (active) {
+        if (active && deadline.provisional) {
+            clearPublished()
+        } else if (active) {
             if (!GameSpaceSession.publish(deadline, revision)) return false
             continuedGameGrant = null
             published = deadline
@@ -202,7 +211,7 @@ internal class LicenseGateState : ViewModel() {
         grantKeyFingerprint = result.cloudKeyFingerprint
         grantDeadline = deadline
         authorized = true
-        remoteConfirmed = true
+        remoteConfirmed = !deadline.provisional
         offline = false
         retryTemporary = false
         awaitingPolicyForGrant = false
@@ -239,20 +248,36 @@ private fun verifyStepFor(progress: Int): Int = when {
 }
 
 @Composable
-fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
+internal fun LicenseGate(content: @Composable (
+    remoteConfirmed: Boolean,
+    initialRoute: ProvisionalHomeRoute?,
+    waitingPresentation: (@Composable () -> Unit)?,
+    onInitialRouteApplied: () -> Unit,
+    onActiveRouteChanged: (ProvisionalHomeRoute) -> Unit
+) -> Unit) {
     val context = LocalContext.current
     val opening = remember { movableContentOf { NeutralOpening() } }
+    // The public Home can move into the verified host's waiting slot, preserving
+    // its scroll and composition until the authorized UI can actually replace it.
+    val publicHome = remember {
+        movableContentOf<ProvisionalHomePresentation> { state ->
+            ProvisionalHome(state.route, state.navigate, state.failure, state.busy,
+                definitive = state.definitive, paused = state.paused, onRetry = state.retry)
+        }
+    }
     var policyAttempt by remember { mutableStateOf(0) }
     val updates: UpdateState = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = ProcessLicenseModels.current)
     var policyChecked by updates::checked
     val policyFailed = updates.failed
     val gate: LicenseGateState = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = ProcessLicenseModels.current)
     val foregroundEntry by ProcessForegroundEntries.entry.collectAsState()
+    val processForeground by ProcessForegroundEntries.foreground.collectAsState()
     val invalidation by GameSpaceSession.invalidation.collectAsState()
     val deferredCommercialCheck by GameSpaceSession.commercialCheckOnReturn.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val cloudState by com.example.cloud.CloudUpdateCoordinator.state.collectAsState()
+    val definitiveSession by com.example.cloud.CloudUpdateCoordinator.definitiveSession.collectAsState()
     DisposableEffect(Unit) {
         ProcessForegroundEntries.register()
         onDispose {}
@@ -270,18 +295,33 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(foregroundEntry) {
+    LaunchedEffect(foregroundEntry, processForeground) {
+        if (!ProcessForegroundEntries.isForeground()) return@LaunchedEffect
         // One update-policy request for a real foreground entry; Activity
         // resumes or permission/navigation transitions are not new entries.
         if (gate.policyEntry != foregroundEntry) {
+            val current = gate.grantDeadline
+            // A live negotiated lease already has a signed deadline. Resume the
+            // authenticated live connection; only expiry needs the full entry flow.
+            if (current?.session != null && !current.provisional && current.remainingMs() > 0 &&
+                gate.authorized && gate.remoteConfirmed && updates.checked && updates.lastAllowed &&
+                !updates.failed && !updates.unavailable && updates.required == null && !deferredCommercialCheck &&
+                GameSpaceSession.ownsCurrent(current,gate.grantRevision) &&
+                com.example.cloud.CloudUpdateCoordinator.ownsDefinitive(current,gate.grantRevision)) {
+                gate.policyEntry = foregroundEntry
+                gate.checkedEntry = foregroundEntry
+                return@LaunchedEffect
+            }
             gate.prepareSigningCheck(context.applicationContext, foregroundEntry)
-            if (foregroundEntry > 0L && updates.checked) updates.refresh(context.applicationContext, resumed = !updates.failed)
+            if (foregroundEntry > 0L && updates.checked) updates.refresh(context.applicationContext, resumed = !updates.failed, foregroundOnly = true)
             gate.policyEntry = foregroundEntry
         }
     }
-    LaunchedEffect(policyAttempt) {
+    LaunchedEffect(policyAttempt, processForeground) {
+        if (!ProcessForegroundEntries.isForeground()) return@LaunchedEffect
+        if (policyChecked && !updates.failed) return@LaunchedEffect
         if (policyAttempt == 0 && policyChecked) return@LaunchedEffect
-        updates.refresh(context, resumed = false)
+        updates.refresh(context, resumed = false, foregroundOnly = true)
     }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -290,6 +330,8 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
     var remoteConfirmed by gate::remoteConfirmed
     var checkedEntry by gate::checkedEntry
     var grantRevision by gate::grantRevision
+    var provisionalRoute by rememberSaveable(grantRevision) { mutableStateOf(ProvisionalHomeRoute.HOME) }
+    var provisionalRoutePending by rememberSaveable(grantRevision) { mutableStateOf(false) }
     var sessionRetryMessage by gate::sessionRetryMessage
     val revalidation = gate.revalidation
     var activating by remember { mutableStateOf(false) }
@@ -322,6 +364,24 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
     val published = gate.published
     val retained = retainedNow()
 
+    // The coordinator only publishes this after the server's signed phase
+    // confirmation and local Stage8 barrier. Never publish a provisional grant.
+    LaunchedEffect(definitiveSession, authorized, grantRevision, grantDeadline, policyReady) {
+        val pending = grantDeadline ?: return@LaunchedEffect
+        if (!authorized || pending.session == null || grantRevision != GameSpaceSession.revision()) return@LaunchedEffect
+        val confirmed = definitiveSession
+        if (confirmed == null) {
+            if (remoteConfirmed) { gate.clearPublished(); remoteConfirmed = false }
+            return@LaunchedEffect
+        }
+        if (!policyReadyNow() || !com.example.cloud.CloudUpdateCoordinator.ownsDefinitive(confirmed,grantRevision)) return@LaunchedEffect
+        if (!GameSpaceSession.ownsCurrent(confirmed,grantRevision) && !GameSpaceSession.publish(confirmed,grantRevision)) return@LaunchedEffect
+        grantDeadline = confirmed
+        gate.published = confirmed
+        gate.publishedKeyFingerprint = gate.grantKeyFingerprint
+        remoteConfirmed = true
+    }
+
     val animatedProgress by animateIntAsState(
         targetValue = progress,
         animationSpec = tween(450, easing = LinearOutSlowInEasing),
@@ -350,6 +410,7 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
             gate.awaitingPolicyForGrant = false
             gate.commercialAccess = CommercialAccess.UNAVAILABLE
             gate.commercialPlanEndsAt = null
+            gate.priorHome = false
             gate.clearPublished()
             if (invalidation.commercialCheck)
                 com.example.cloud.CloudUpdateCoordinator.suspendForCommercialRecheck(invalidation.revision)
@@ -368,10 +429,13 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
         return
     }
     if (policyFailed && !isOnline(context)) {
-        LaunchedEffect(policyAttempt) {
-            while (!isOnline(context)) delay(1500)
-            policyChecked = false
-            policyAttempt++
+        LaunchedEffect(policyAttempt, processForeground) {
+            if (!ProcessForegroundEntries.isForeground()) return@LaunchedEffect
+            while (ProcessForegroundEntries.isForeground() && !isOnline(context)) delay(1500)
+            if (ProcessForegroundEntries.isForeground()) {
+                policyChecked = false
+                policyAttempt++
+            }
         }
         if (!authorized) {
             SessionBlockedNotice {
@@ -406,14 +470,15 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
             suspendCloud = {
                 com.example.cloud.CloudUpdateCoordinator.suspendAuthorization(context.applicationContext, result, revision)
             }) {
-            com.example.cloud.CloudUpdateCoordinator.acceptAuthorization(context.applicationContext,result,revision)
+            if (result.sessionRenewal) com.example.cloud.CloudUpdateCoordinator.ownsDefinitive(deadline,revision)
+            else com.example.cloud.CloudUpdateCoordinator.acceptAuthorization(context.applicationContext,result,revision)
         }
         if (accepted) com.example.data.logs.AppLogStore.milestone("license", "Sessão confirmada")
         return accepted
     }
 
     fun activate() {
-        if (activating || lookingUp || licenseKey.isBlank()) return
+        if (!ProcessForegroundEntries.isForeground() || activating || lookingUp || licenseKey.isBlank()) return
         keyboard?.hide()
         if (!isOnline(context)) {
             message = ""
@@ -454,6 +519,9 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
                     }
                 }
                 if (!policyReadyNow() || GameSpaceSession.revision() != requestedRevision || authorized) return@withLock
+                gate.priorHome = false
+                provisionalRoute = ProvisionalHomeRoute.HOME
+                provisionalRoutePending = false
                 activating = true
                 verifyStep = 0
                 progress = 4
@@ -514,7 +582,7 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
     }
 
     suspend fun validateSaved(entry: Long = foregroundEntry) = revalidation.withLock {
-        if (entry != foregroundEntry || activating || lookingUp || updates.required != null || updates.unavailable ||
+        if (!ProcessForegroundEntries.isForeground() || entry != foregroundEntry || activating || lookingUp || updates.required != null || updates.unavailable ||
             !canCheckKeyNow() ||
             (checkedEntry == entry && !offline && sessionRetryMessage.isBlank() && !gate.awaitingPolicyForGrant)) return@withLock
         restoring = true
@@ -525,7 +593,10 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
         gate.retryTemporary = false
         try {
             val readStarted = android.os.SystemClock.elapsedRealtime()
-            val savedKey = withContext(Dispatchers.IO) { LicenseStorage.readLicenseKey(context) }
+            val (savedKey, priorHome) = withContext(Dispatchers.IO) {
+                val saved = LicenseStorage.readLicenseKey(context)
+                saved to (saved != null && LicenseStorage.hasFinalPresentationMarker(context))
+            }
             com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.localRead", "Leitura local concluída",
                 android.os.SystemClock.elapsedRealtime() - readStarted)
             if (savedKey == null || (gate.publishedKeyFingerprint != null &&
@@ -553,9 +624,10 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
             val started = android.os.SystemClock.elapsedRealtime()
             com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.verifyRequest", "Consulta de validação iniciada")
             val signingPreflight = gate.takeSigningCheck(entry)
-            if (entry != foregroundEntry) return@withLock
+            if (!ProcessForegroundEntries.isForeground() || entry != foregroundEntry) return@withLock
             val restoreResult = SessionPolicy.revalidate {
-                LicenseClient.revalidateStored(context, stillCurrent = { request.isActive },
+                if (!ProcessForegroundEntries.isForeground()) throw kotlinx.coroutines.CancellationException("Process entered background")
+                LicenseClient.revalidateStored(context, stillCurrent = { request.isActive && ProcessForegroundEntries.isForeground() },
                     signingPreflight = signingPreflight)
             }
             com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.verifyRequest",
@@ -583,6 +655,7 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
                 }
                 val publishStarted = android.os.SystemClock.elapsedRealtime()
                 val accepted=deadline != null && acceptFresh(restoreResult,deadline,requestedRevision)
+                if (accepted) gate.priorHome = priorHome
                 com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.publishUi",
                     if (accepted) "Sessão entregue à interface" else "Interface ainda aguardando confirmação",
                     android.os.SystemClock.elapsedRealtime() - publishStarted)
@@ -626,13 +699,14 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
             }
         } finally {
             restoring = false
-            if (currentCoroutineContext().isActive && entry == foregroundEntry) checkedEntry = entry
+            if (currentCoroutineContext().isActive && ProcessForegroundEntries.isForeground() && entry == foregroundEntry) checkedEntry = entry
             com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.restore", "Restauração encerrada",
                 android.os.SystemClock.elapsedRealtime() - restoreStarted)
         }
     }
 
-    LaunchedEffect(foregroundEntry, activating, lookingUp) {
+    LaunchedEffect(foregroundEntry, activating, lookingUp, processForeground) {
+        if (!ProcessForegroundEntries.isForeground()) return@LaunchedEffect
         // Observe policy readiness without cancelling a KEY request just because
         // the parallel policy query finished or began while it was in flight.
         snapshotFlow {
@@ -643,20 +717,24 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
 
     // Failed update-policy queries are retried without users having to press
     // a button while an original signed authorization is still live.
-    LaunchedEffect(policyFailed, updates.temporaryFailure, authorized) {
-        while (authorized && updates.failed && updates.temporaryFailure) {
+    LaunchedEffect(policyFailed, updates.temporaryFailure, authorized, processForeground) {
+        while (ProcessForegroundEntries.isForeground() && authorized && updates.failed && updates.temporaryFailure) {
             delay(30_000L)
-            if (!updates.checking && isOnline(context)) updates.refresh(context.applicationContext, resumed = false)
+            if (ProcessForegroundEntries.isForeground() && !updates.checking && isOnline(context))
+                updates.refresh(context.applicationContext, resumed = false, foregroundOnly = true)
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(processForeground) {
+        if (!ProcessForegroundEntries.isForeground()) return@LaunchedEffect
         snapshotFlow { retryRequests }.collect { requests ->
             if (requests == 0 || (!offline && sessionRetryMessage.isBlank()) || retrying) return@collect
             retrying = true
             try {
                 delay(500)
+                if (!ProcessForegroundEntries.isForeground()) return@collect
                 val hasSavedKey = withContext(Dispatchers.IO) { LicenseStorage.readLicenseKey(context) } != null
+                if (!ProcessForegroundEntries.isForeground()) return@collect
                 if (hasSavedKey) {
                     validateSaved()
                 } else if (isOnline(context)) {
@@ -669,11 +747,11 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
         }
     }
 
-    LaunchedEffect(offline) {
+    LaunchedEffect(offline, processForeground) {
         var wait = 1500L
-        while (offline) {
+        while (offline && ProcessForegroundEntries.isForeground()) {
             delay(wait)
-            if (offline && !retrying && isOnline(context)) {
+            if (offline && ProcessForegroundEntries.isForeground() && !retrying && isOnline(context)) {
                 retryRequests++
                 wait = 6000L
             } else {
@@ -682,24 +760,25 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
         }
     }
 
-    LaunchedEffect(authorized) {
-        if (!authorized) return@LaunchedEffect
+    LaunchedEffect(authorized, processForeground, grantDeadline) {
+        if (!authorized || !ProcessForegroundEntries.isForeground() || grantDeadline?.provisional == true) return@LaunchedEffect
         var immediate = false
         val request = currentCoroutineContext()
-        while (true) {
+        while (ProcessForegroundEntries.isForeground()) {
             val scheduled = grantDeadline
             if (!immediate) {
                 // Start renewal before the hard deadline, but do not loop at high frequency if
                 // the KEY itself is ending soon and another signed grant cannot extend it.
                 val left = grantDeadline?.remainingMs() ?: break
-                delay(if (left > 60_000L) minOf(5 * 60_000L, left - 60_000L) else left.coerceAtLeast(1L))
+                delay(if (scheduled?.session != null) scheduled.renewalDelayMs()
+                    else if (left > 60_000L) minOf(5 * 60_000L, left - 60_000L) else left.coerceAtLeast(1L))
                 val remaining = grantDeadline?.remainingMs() ?: break
                 if (remaining <= 0L) break
             }
             immediate = false
             val renewal: Pair<LicenseClient.ActivationResult, LicenseClient.GrantDeadline?>? = revalidation.withLock {
                 // A foreground check has priority and may already have renewed this grant.
-                if (restoring || checkedEntry != foregroundEntry || !policyReadyNow() || scheduled !== grantDeadline) {
+                if (!ProcessForegroundEntries.isForeground() || restoring || checkedEntry != foregroundEntry || !policyReadyNow() || scheduled !== grantDeadline) {
                     return@withLock null
                 }
                 val requestedRevision = GameSpaceSession.revision()
@@ -708,8 +787,12 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
                     if (!local.allowed) {
                         LicenseClient.invalidateIntegritySession(context)
                         LicenseClient.ActivationResult(false, local.message) to null
+                    } else if (!ProcessForegroundEntries.isForeground()) {
+                        throw kotlinx.coroutines.CancellationException("Process entered background")
                     } else {
-                        val refresh = LicenseClient.revalidateStored(context, stillCurrent = { request.isActive })
+                        val refresh = if (scheduled?.session != null)
+                            com.example.cloud.CloudUpdateCoordinator.renewNegotiated(context,scheduled)
+                        else LicenseClient.revalidateStored(context, stillCurrent = { request.isActive && ProcessForegroundEntries.isForeground() })
                         refresh to refresh.grant.takeIf { refresh.success }
                     }
                 }
@@ -844,6 +927,47 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
         return
     }
     if (authorized) {
+        val mayPresentPublicHome = ProvisionalHomeNavigation.eligible(
+            gate.priorHome, grantDeadline?.session != null, authorized, sameSession,
+            grantDeadline?.remainingMs() ?: 0L, policyReadyNow()
+        )
+        val waitingPresentation: (@Composable () -> Unit)? = if (mayPresentPublicHome) ({
+            // Route handoff is armed only after this presentation really composes.
+            SideEffect { provisionalRoutePending = true }
+            val failure = cloudState.hasFailure || offline || sessionRetryMessage.isNotBlank()
+            val paused = !failure && !cloudState.busy && cloudState.active == null &&
+                cloudState.message.isNotBlank()
+            publicHome(ProvisionalHomePresentation(
+                provisionalRoute, { provisionalRoute = it }, failure,
+                cloudState.busy || (remoteConfirmed && cloudState.active != null), paused, remoteConfirmed,
+                retry = {
+                    if (!com.example.cloud.CloudUpdateCoordinator.retry(context)) {
+                        checkedEntry = -1L
+                        retryRequests++
+                    }
+                }
+            ))
+        }) else null
+        val provisionalPresentation = grantDeadline?.session != null && !remoteConfirmed && sameSession &&
+            (grantDeadline?.remainingMs() ?: 0L) > 0L && policyReadyNow() && !offline && sessionRetryMessage.isBlank()
+        if (waitingPresentation != null && (!remoteConfirmed || cloudState.active == null)) {
+            // Installed UI only; never instantiate a module while provisional.
+            waitingPresentation()
+            return
+        }
+        if (provisionalPresentation) {
+            val retry: () -> Unit = {
+                if (!com.example.cloud.CloudUpdateCoordinator.retry(context)) { checkedEntry = -1L; retryRequests++ }
+            }
+            // Existing base presentation only; never instantiate CloudUiHost
+            // while its signed session is provisional.
+            if (cloudState.hasFailure) SessionBlockedNotice { SessionRetryNotice(cloudState.message,false,retry) }
+            else if (cloudState.finalValidation) FinalValidationNotice(cloudState)
+            else CloudOpeningNotice(cloudState.copy(active=null,message=cloudState.message.ifBlank {
+                "KEY confirmada. Verificando a integridade antes de liberar os recursos."
+            }),onRetry=retry)
+            return
+        }
         if (cloudState.active == null && !entryBlocked) {
             // The first license succeeded, but the required UI module has not
             // been installed. Keep the existing gate and progress, not a second Home.
@@ -877,7 +1001,13 @@ fun LicenseGate(content: @Composable (remoteConfirmed: Boolean) -> Unit) {
                 }
             }) {
                 if (cloudState.active != null && (!invalidation.commercialCheck || sameSession) &&
-                    !deferredCommercialCheck) content(!entryBlocked)
+                    !deferredCommercialCheck && (grantDeadline?.session == null || remoteConfirmed)) {
+                    content(!entryBlocked,
+                        provisionalRoute.takeIf { !entryBlocked && mayPresentPublicHome && provisionalRoutePending },
+                        waitingPresentation.takeIf { !entryBlocked },
+                        { provisionalRoutePending = false },
+                        { route -> provisionalRoute = route })
+                }
             }
             if (entryBlocked) when {
                 policyFailed && !isOnline(context) -> SessionBlockedNotice {

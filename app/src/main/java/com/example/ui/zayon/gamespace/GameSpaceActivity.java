@@ -413,6 +413,7 @@ public class GameSpaceActivity extends AppCompatActivity {
         try {
             presentation.resumed();
             acknowledgeEntryAfterDraw();
+            billing.prefetchBilling(getIntent().getStringExtra("com.zayon.optimize.GAME_ID"));
         } catch (RuntimeException | LinkageError error) {
             failed = true;
             AppLogStore.error("gamespace","Falha ao retomar a interface Nuvem do Game Space",error);
@@ -431,6 +432,7 @@ public class GameSpaceActivity extends AppCompatActivity {
         t0 = false;
         cancelEntryDraw();
         cancelLaunchPreflight();
+        billing.cancelBillingPrefetch();
         billing.cancelPrepared();
         AppLogStore.warn("gamespace","Sessão encerrada com Game Space aberto");
         returnToHome();
@@ -467,6 +469,7 @@ public class GameSpaceActivity extends AppCompatActivity {
 
     @Override public void onPause() {
         t0=false;
+        billing.cancelBillingPrefetch();
         cancelEntryDraw();
         cancelLaunchPreflight();
         try {
@@ -517,6 +520,7 @@ public class GameSpaceActivity extends AppCompatActivity {
 
     @Override public void onDestroy() {
         v0=true;
+        billing.cancelBillingPrefetch();
         cancelEntryDraw();
         cancelLaunchPreflight();
         billing.cancelPrepared();

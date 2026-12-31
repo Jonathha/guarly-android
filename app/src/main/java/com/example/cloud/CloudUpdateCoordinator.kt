@@ -33,9 +33,13 @@ import java.io.File
 object CloudUpdateCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
+    private val negotiatedNetwork = java.util.concurrent.locks.ReentrantLock()
     private val mutableState = MutableStateFlow(CloudUpdateState())
     val state = mutableState.asStateFlow()
-    private data class Lease(val key: String, val revision: Long, val generation: Long, val deadline: LicenseClient.GrantDeadline)
+    private val confirmedSession = MutableStateFlow<LicenseClient.GrantDeadline?>(null)
+    internal val definitiveSession = confirmedSession.asStateFlow()
+    private data class Lease(val key: String, val revision: Long, @Volatile var generation: Long,
+                             @Volatile var deadline: LicenseClient.GrantDeadline)
     private data class Local(val base: CloudBase, val store: CloudStore)
     @Volatile private var lease: Lease? = null
     @Volatile private var local: Local? = null
@@ -59,6 +63,7 @@ object CloudUpdateCoordinator {
     private var manualRetryQueued = false
     private val wake = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var signalOffer: CloudOffer? = null
+    @Volatile private var revisionChangeHint: String? = null
     private var signalJob: Job? = null
     private val liveWake = Channel<Unit>(Channel.CONFLATED)
     private val liveSocket = CloudLiveSocket { liveWake.trySend(Unit) }
@@ -146,7 +151,7 @@ object CloudUpdateCoordinator {
                 if (GameSpaceSession.revision() != revision || deadline.remainingMs() <= 0 ||
                     LicenseStorage.snapshot(app) != saved) return@withContext false
                 val previous = lease
-                val retain = CloudSignalPolicy.retainPinnedStage(stage8Ready, pinned != null,
+                val retain = !deadline.provisional && CloudSignalPolicy.retainPinnedStage(stage8Ready, pinned != null,
                     !needsSession && previous?.let(::valid) == true,
                     previous != null && GameSpaceSession.ownsCurrent(previous.deadline, revision) &&
                         CloudSignalPolicy.continuousRenewal(previous.generation, saved.generation,
@@ -191,6 +196,7 @@ object CloudUpdateCoordinator {
                     clearPresentation()
                 }
                 lease = nextLease
+                confirmedSession.value = null
                 needsSession = false
                 val ready = pinned.takeIf { stage8Ready }
                 // An accepted KEY starts cloud confirmation, not necessarily a download.
@@ -199,6 +205,7 @@ object CloudUpdateCoordinator {
                     else CloudUpdateState(busy = true, cachedValidation = cachedStartupHint(result.cloud?.revision))
                 queued = result.cloud ?: CloudOffer("unavailable",null,null,null)
                 signalOffer = queued?.takeIf { it.grant != null }
+                revisionChangeHint = null
                 wake.trySend(Unit)
                 startLocked(app)
                 startSignalLocked(app)
@@ -225,8 +232,79 @@ object CloudUpdateCoordinator {
         true
     }
 
+    internal fun ownsDefinitive(deadline: LicenseClient.GrantDeadline, revision: Long): Boolean {
+        val current = lease ?: return false
+        return current.deadline === deadline && current.revision == revision && valid(current) &&
+            stage8Ready && confirmedSession.value === deadline && !deadline.provisional
+    }
+
+    internal fun renewNegotiated(context: Context, previous: LicenseClient.GrantDeadline): LicenseClient.ActivationResult {
+        if(!negotiatedNetwork.tryLock()) return LicenseClient.ActivationResult(false,"Atualização em andamento",temporary=true)
+        return try { renewNegotiatedLocked(context,previous) }
+        finally { negotiatedNetwork.unlock();liveWake.trySend(Unit) }
+    }
+
+    private fun renewNegotiatedLocked(context: Context, previous: LicenseClient.GrantDeadline): LicenseClient.ActivationResult {
+        val captured = synchronized(lock) {
+            val current = lease ?: return LicenseClient.ActivationResult(false,"Sessão indisponível",temporary=true)
+            if (!ownsDefinitive(previous,current.revision) || job?.isActive == true)
+                return LicenseClient.ActivationResult(false,"Sessão ainda em preparação",temporary=true)
+            current
+        }
+        val offer = signalOffer ?: return LicenseClient.ActivationResult(false,"Autorização indisponível",temporary=true)
+        if (!offer.matchesSession(requireNotNull(previous.session))) return LicenseClient.ActivationResult(false,"Sessão mudou",temporary=true)
+        return try {
+            val renewed = CloudTransport.renewSession(offer,validSession = {
+                valid(captured) && ownsDefinitive(previous,captured.revision) &&
+                    com.example.license.ProcessForegroundEntries.isForeground()
+            })
+            val result = LicenseClient.verifiedNegotiatedRenewal(context,captured.key,renewed,previous)
+                ?: return LicenseClient.ActivationResult(false,"Renovação ainda não confirmada",temporary=true)
+            val deadline = requireNotNull(result.grant)
+            val signed = requireNotNull(renewed.sessionToken)
+            synchronized(lock) {
+                if (!ownsDefinitive(previous,captured.revision) || signalOffer !== offer ||
+                    !com.example.license.ProcessForegroundEntries.isForeground()) throw CloudStaleSession()
+                val saved = LicenseStorage.snapshot(context) ?: throw CloudStaleSession()
+                if (saved.generation != captured.generation || saved.key != captured.key ||
+                    !LicenseStorage.updateGrantIfCurrent(context,saved,signed) { valid(captured) && captured.deadline === previous }) throw CloudStaleSession()
+                val next = LicenseStorage.snapshot(context) ?: throw CloudStaleSession()
+                captured.generation = next.generation
+                captured.deadline = deadline
+                signalOffer = renewed
+                confirmedSession.value = deadline
+                liveWake.trySend(Unit)
+            }
+            result
+        } catch (failure: CloudHttpError) {
+            if(failure.status==409 && failure.code=="CLOUD_REVISION_CHANGED") synchronized(lock) {
+                if(lease===captured && captured.deadline===previous && signalOffer===offer && valid(captured)) {
+                    // The authenticated server said the head actually changed.
+                    // Fetch precisely that change even if its push was delayed.
+                    revisionChangeHint=offer.grant
+                    liveWake.trySend(Unit)
+                }
+            }
+            val denied = CloudSignalPolicy.definitiveSessionDenied(failure.status,failure.code) ||
+                (failure.status == 401 && failure.code == "DOWNLOAD_GRANT_EXPIRED")
+            val currentDenial = if(denied) synchronized(lock) {
+                if(lease !== captured || captured.deadline !== previous || signalOffer !== offer || !valid(captured)) false
+                else {
+                    LicenseClient.invalidateCloudSession(context,captured.key,captured.revision,captured.generation)
+                    if(lease===captured) suspendLocked()
+                    true
+                }
+            } else false
+            LicenseClient.ActivationResult(false,"Renovação da sessão não confirmada",rejected=currentDenial,temporary=!currentDenial)
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            LicenseClient.ActivationResult(false,"Renovação temporariamente indisponível",temporary=true)
+        }
+    }
+
     private fun suspendLocked() {
         lease = null
+        confirmedSession.value = null
         local?.store?.clearAuthorization()
         stage8Ready = false
         clearPresentation()
@@ -237,6 +315,7 @@ object CloudUpdateCoordinator {
         signalOffer?.cacheKey?.clear()
         queued = null
         signalOffer = null
+        revisionChangeHint = null
         retryQueued = false
         manualRetryQueued = false
         wake.trySend(Unit) // Interrupt stale recovery backoff; validity checks stop transfer.
@@ -363,6 +442,9 @@ object CloudUpdateCoordinator {
                             }
                         }
                     }
+                } catch (failure: VerifiedArtifactMismatch) {
+                    blockMeasuredArtifact(context,captured,signalOffer ?: initial,failure)
+                    continue
                 } catch (failure: Exception) {
                     if (!valid(captured)) continue
                     if (failure is CloudHttpError && commercialDenied(context, captured, failure)) continue
@@ -434,6 +516,8 @@ object CloudUpdateCoordinator {
             var signalRetryPending = false
             var expiryAttemptedFor: String? = null
             var trackedGrant: String? = null
+            var connectionStartedForEntry = false
+            var backupBudget = NegotiatedBackupBudget(SystemClock.elapsedRealtime())
             var lastSignalFailure: String? = null
             fun reportSignalFailure(failure: String) {
                 if (lastSignalFailure != failure) AppLogStore.warn("cloud", failure)
@@ -458,27 +542,56 @@ object CloudUpdateCoordinator {
                         else signalOffer?.let { auth to it }
                     }
                     if (capture == null) {
+                        connectionStartedForEntry = false
                         liveSocket.stop()
                         withTimeoutOrNull(LOCAL_INTEGRITY_MS) { liveWake.receive() }
                         continue
                     }
                     val (auth,current) = capture
+                    val negotiated = current.sessionProtocol == com.example.license.SessionLeaseContract.VERSION
+                    val liveDenial = liveSocket.takeDenial(current)
+                    if (liveDenial != null && negotiated && valid(auth)) {
+                        LicenseClient.invalidateCloudSession(context,auth.key,auth.revision,auth.generation)
+                        synchronized(lock) { if (lease === auth) suspendLocked() }
+                        continue
+                    }
                     if (trackedGrant != current.grant) {
+                        connectionStartedForEntry = false
                         trackedGrant = current.grant
                         signalRetryAt = 0L; signalFailures = 0; signalRetryPending = false
                     }
                     val now = SystemClock.elapsedRealtime()
                     val jobRunning = synchronized(lock) { job?.isActive == true }
                     var networkAttempt = false
+                    var actualUpdateAttempt = false
                     fun retrySignal() {
                         if (!networkAttempt) return
-                        signalRetryPending = true
-                        signalRetryAt = SystemClock.elapsedRealtime() + CloudLiveTiming.retryDelay(++signalFailures)
+                        signalRetryPending = !negotiated || actualUpdateAttempt
+                        signalRetryAt = SystemClock.elapsedRealtime() + if(negotiated) CloudLiveTiming.SESSION_FALLBACK_MS else CloudLiveTiming.retryDelay(++signalFailures)
                     }
                     try {
-                        liveSocket.ensure(current)
+                        // ProcessLifecycleOwner may stop after capture; check again
+                        // before opening a periodic connection or sending a signal.
+                        if (!com.example.license.ProcessForegroundEntries.isForeground()) {
+                            liveSocket.stop()
+                            continue
+                        }
+                        if (!negotiated) liveSocket.ensure(current)
+                        else if (!connectionStartedForEntry) {
+                            // An actual open/return or changed confirmed grant is
+                            // not a periodic retry. Its one handshake is required.
+                            connectionStartedForEntry = true
+                            backupBudget = NegotiatedBackupBudget(now)
+                            liveSocket.ensure(current)
+                        } else if (backupBudget.due(now,liveSocket.isHealthy(),foreground) == NegotiatedBackupBudget.Action.RECONNECT) {
+                            if(liveSocket.ensure(current)) backupBudget.record(now,NegotiatedBackupBudget.Action.RECONNECT)
+                        }
+                        if (!com.example.license.ProcessForegroundEntries.isForeground()) {
+                            liveSocket.stop()
+                            continue
+                        }
                         if (!valid(auth)) { liveSocket.stop(); throw CloudStaleSession() }
-                        if (now - lastIntegrity >= LOCAL_INTEGRITY_MS || lastIntegrity == 0L) {
+                        if (!negotiated && (now - lastIntegrity >= LOCAL_INTEGRITY_MS || lastIntegrity == 0L)) {
                             lastIntegrity = now
                             val pinnedId = pinned?.revisionId
                             if (pinnedId != null) {
@@ -499,18 +612,35 @@ object CloudUpdateCoordinator {
                         // until that job exits. Healthy minute checks never call /signal.
                         val networkNow = SystemClock.elapsedRealtime()
                         val expired = current.downloadRemainingMs() == 0L && expiryAttemptedFor != current.grant
-                        val networkDue = CloudLiveTiming.signalDue(networkNow,lastSignal,liveSocket.isHealthy(),
+                        val healthy = liveSocket.isHealthy()
+                        val knownRevisionChange = negotiated && revisionChangeHint != null && revisionChangeHint==current.grant
+                        val networkDue = if(negotiated) {
+                            if(knownRevisionChange) CloudLiveTiming.negotiatedSignalDue(networkNow,lastSignal,true,true,jobRunning,signalRetryAt,foreground)
+                            else if(healthy) CloudLiveTiming.negotiatedSignalDue(networkNow,lastSignal,true,
+                                liveSocket.hasRefresh() || signalRetryPending,synchronized(lock) { job?.isActive == true },signalRetryAt,foreground)
+                            else backupBudget.due(networkNow,false,foreground)==NegotiatedBackupBudget.Action.SIGNAL &&
+                                !synchronized(lock) { job?.isActive == true } && networkNow>=signalRetryAt
+                        }
+                        else CloudLiveTiming.signalDue(networkNow,lastSignal,liveSocket.isHealthy(),
                             liveSocket.hasRefresh(),synchronized(lock) { job?.isActive == true },expired,signalRetryPending,signalRetryAt)
-                        if (networkDue) {
+                        if (networkDue && com.example.license.ProcessForegroundEntries.isForeground()) {
+                            if(negotiated && !negotiatedNetwork.tryLock()) {
+                                withTimeoutOrNull(1000L){liveWake.receive()}
+                                continue
+                            }
+                            try {
+                            if(negotiated && !healthy && !knownRevisionChange) backupBudget.record(networkNow,NegotiatedBackupBudget.Action.SIGNAL)
                             lastSignal = networkNow
                             networkAttempt = true
-                            liveSocket.consumeRefresh()
+                            val hadUpdate = liveSocket.consumeRefresh()
+                            actualUpdateAttempt = knownRevisionChange || hadUpdate
+                            if(knownRevisionChange && revisionChangeHint==current.grant) revisionChangeHint=null
                             if (expired) expiryAttemptedFor = current.grant
                             var renewed = false
                             val latest = try { CloudTransport.signal(current) } catch (failure: CloudHttpError) {
-                                if (CloudSignalPolicy.renew(failure.status, failure.code)) {
+                                if (!negotiated && CloudSignalPolicy.renew(failure.status, failure.code)) {
                                     renewed = true
-                                    renew(context, auth)
+                                    renew(context, auth, foregroundOnly = true)
                                 } else throw failure
                             }
                             if (!valid(auth)) continue
@@ -528,9 +658,22 @@ object CloudUpdateCoordinator {
                                     }
                                 }
                             }
+                            } finally { if(negotiated) negotiatedNetwork.unlock() }
                         }
                     } catch (_: CloudStaleSession) {
-                        // The exact lease no longer authorizes this process.
+                        // A foreground-only renewal can pause between its two
+                        // requests without invalidating the current signed lease.
+                        // Resume the legacy catch-up on the next foreground entry.
+                        if (!com.example.license.ProcessForegroundEntries.isForeground() && valid(auth)) {
+                            expiryAttemptedFor = null
+                            signalRetryPending = true
+                            signalRetryAt = 0L
+                            liveSocket.stop()
+                        }
+                        // Other cases: the captured lease is no longer current.
+                    } catch (failure: VerifiedArtifactMismatch) {
+                        blockMeasuredArtifact(context,auth,current,failure)
+                        continue
                     } catch (_: CloudIntegrityError) {
                         if (networkAttempt) {
                             // Malformed network response is not evidence of damaged active bytes.
@@ -542,7 +685,7 @@ object CloudUpdateCoordinator {
                                 clearPresentation()
                                 liveSocket.stop()
                                 mutableState.value = CloudUpdateState(message = "Não foi possível confirmar os arquivos. Tente novamente.")
-                                retryQueued = true
+                                if (negotiated) queued = current else retryQueued = true
                                 startLocked(context)
                             }
                         }
@@ -560,17 +703,27 @@ object CloudUpdateCoordinator {
                         reportSignalFailure("Consulta periódica de atualização falhou: ${failure.javaClass.simpleName}")
                     }
                     val after = SystemClock.elapsedRealtime()
-                    val localDelay = (LOCAL_INTEGRITY_MS - (after-lastIntegrity)).coerceIn(1_000L,LOCAL_INTEGRITY_MS)
-                    val signalInterval = if (liveSocket.isHealthy()) HEALTHY_CATCHUP_MS else FALLBACK_SIGNAL_MS
-                    val fallbackDelay = if (jobRunning) FALLBACK_SIGNAL_MS else
-                        (signalInterval-(after-lastSignal)).coerceIn(1_000L,signalInterval)
-                    val refreshDelay = CloudLiveTiming.pendingDelay(after,lastSignal,
-                        liveSocket.hasRefresh() || signalRetryPending,jobRunning,signalRetryAt)
-                    val grantDelay = if (jobRunning || expiryAttemptedFor == current.grant) LOCAL_INTEGRITY_MS
-                        else current.downloadRemainingMs().coerceIn(1_000L,LOCAL_INTEGRITY_MS)
-                    val socketDelay = if (current.downloadRemainingMs() == 0L) LOCAL_INTEGRITY_MS else liveSocket.nextRetryDelay(after)
-                    val delayMs = minOf(localDelay,fallbackDelay,refreshDelay,grantDelay,
-                        socketDelay,auth.deadline.remainingMs().coerceAtLeast(1_000L))
+                    val delayMs = if(negotiated) {
+                        val healthyNow=liveSocket.isHealthy()
+                        val revisionPending=revisionChangeHint!=null && revisionChangeHint==current.grant
+                        val pendingEvent=liveSocket.hasRefresh() || signalRetryPending || revisionPending
+                        val eventDelay=if((healthyNow || revisionPending) && pendingEvent && !jobRunning)
+                            maxOf(CloudLiveTiming.EVENT_DEBOUNCE_MS-(after-lastSignal),signalRetryAt-after,1L) else Long.MAX_VALUE
+                        val backupDelay=if(healthyNow) Long.MAX_VALUE else when(backupBudget.nextAction()) {
+                            NegotiatedBackupBudget.Action.RECONNECT -> maxOf(backupBudget.delayUntilSlot(after),liveSocket.nextRetryDelay(after))
+                            NegotiatedBackupBudget.Action.SIGNAL -> if(jobRunning) Long.MAX_VALUE else
+                                maxOf(backupBudget.delayUntilSlot(after),signalRetryAt-after,1L)
+                        }
+                        minOf(eventDelay,backupDelay,auth.deadline.remainingMs().coerceAtLeast(1L))
+                    } else {
+                        val localDelay=(LOCAL_INTEGRITY_MS-(after-lastIntegrity)).coerceIn(1_000L,LOCAL_INTEGRITY_MS)
+                        val signalInterval=if(liveSocket.isHealthy()) HEALTHY_CATCHUP_MS else FALLBACK_SIGNAL_MS
+                        val fallbackDelay=if(jobRunning) FALLBACK_SIGNAL_MS else (signalInterval-(after-lastSignal)).coerceIn(1_000L,signalInterval)
+                        val refreshDelay=CloudLiveTiming.pendingDelay(after,lastSignal,liveSocket.hasRefresh() || signalRetryPending,jobRunning,signalRetryAt)
+                        val grantDelay=if(jobRunning || expiryAttemptedFor==current.grant) LOCAL_INTEGRITY_MS else current.downloadRemainingMs().coerceIn(1_000L,LOCAL_INTEGRITY_MS)
+                        val socketDelay=if(current.downloadRemainingMs()==0L) LOCAL_INTEGRITY_MS else liveSocket.nextRetryDelay(after)
+                        minOf(localDelay,fallbackDelay,refreshDelay,grantDelay,socketDelay,auth.deadline.remainingMs().coerceAtLeast(1_000L))
+                    }
                     withTimeoutOrNull(delayMs) { liveWake.receive() }
                 }
             } finally {
@@ -580,9 +733,11 @@ object CloudUpdateCoordinator {
         }
     }
 
-    private fun renew(context: Context, captured: Lease): CloudOffer =
+    private fun renew(context: Context, captured: Lease, foregroundOnly: Boolean = false): CloudOffer =
         try {
-            LicenseClient.renewCloudManifest(context, captured.key, captured.revision, captured.generation) {
+            if (captured.deadline.session != null) throw CloudHttpError(409,"SESSION_REVALIDATION_REQUIRED")
+            LicenseClient.renewCloudManifest(context, captured.key, captured.revision, captured.generation,
+                mayRequest = { !foregroundOnly || com.example.license.ProcessForegroundEntries.isForeground() }) {
                 valid(captured)
             }
         } catch (_: org.json.JSONException) {
@@ -590,6 +745,27 @@ object CloudUpdateCoordinator {
             // as a missing offer for bounded recovery, not a completed download.
             throw CloudAwaitingOffer()
         }
+
+    private fun blockMeasuredArtifact(context: Context,captured: Lease,offer: CloudOffer?,failure: VerifiedArtifactMismatch) {
+        val token = synchronized(lock) {
+            if (lease !== captured || !valid(captured)) return
+            val saved = LicenseStorage.snapshot(context)
+            val historical = offer?.sessionToken ?: saved?.grant
+            stage8Ready = false
+            confirmedSession.value = null
+            LicenseClient.invalidateIntegritySession(context)
+            if (lease === captured) suspendLocked()
+            historical
+        }
+        AppLogStore.critical("integrity","SHA de arquivo verificado divergente; sessão bloqueada")
+        // Never wait on network before local denial. A historical report is
+        // signed with the existing identity, encrypted, and delivered separately.
+        if (offer != null && offer.revision==failure.revision && token != null) runCatching {
+            LicenseClient.createIntegrityReport(context,offer,token,failure.kind,failure.expected,failure.actual)?.let { (id,body) ->
+                com.example.license.IntegrityReportQueue.enqueue(context,id,body)
+            }
+        }.onFailure { AppLogStore.error("integrity","Relatório de divergência não pôde ser guardado") }
+    }
 
     private fun saveSignalCapability(captured: Lease, offer: CloudOffer) {
         if (offer.grant == null) return
@@ -610,6 +786,13 @@ object CloudUpdateCoordinator {
         if (!com.example.security.IntegrityGuard.isTrusted(context)) {
             LicenseClient.invalidateIntegritySession(context)
             throw CloudStaleSession()
+        }
+        if(captured.deadline.session != null) {
+            negotiatedNetwork.lock()
+            try {
+                if(!valid(captured))throw CloudStaleSession()
+                return CloudTransport.signal(offer)
+            } finally { negotiatedNetwork.unlock();liveWake.trySend(Unit) }
         }
         return CloudSignalPolicy.confirmHead(offer, { CloudTransport.signal(it) }) { renew(context, captured) }
     }
@@ -638,8 +821,19 @@ object CloudUpdateCoordinator {
             !manifest.hasLivePresentation() || !manifest.hasEncryptedModules()) throw CloudManifestRejected()
         if (offer.malformedCacheKey) throw CloudIntegrityError()
         val cacheKey = offer.cacheKey ?: throw CloudAwaitingOffer()
+        val negotiated = captured.deadline.session != null
+        if (negotiated && offer.sessionProtocol != com.example.license.SessionLeaseContract.VERSION) throw CloudIntegrityError()
+        if (negotiated && stage8Ready && captured.deadline.session?.phase == com.example.license.SessionLeaseContract.Phase.DEFINITIVE &&
+            offer.matchesSession(requireNotNull(captured.deadline.session)) && confirmedSession.value === captured.deadline) return
         transition(context,captured) {
-            val retained = store.authorize(cacheKey, { valid(captured) }, retainProduct = pinned != null && stage8Ready)
+            if (negotiated) {
+                // Only a signed, confirmed generation may be exposed. Keep no
+                // prior product authorization while a different grant is provisional.
+                GameSpaceSession.clear(captured.deadline)
+                confirmedSession.value = null
+                stage8Ready = false
+            }
+            val retained = store.authorize(cacheKey, { valid(captured) }, retainProduct = !negotiated && pinned != null && stage8Ready)
             if (!retained && pinned != null) {
                 stage8Ready = false
                 clearPresentation()
@@ -656,18 +850,40 @@ object CloudUpdateCoordinator {
         }
         val preservePinned = pinned?.revisionId?.let { it != manifest.revision } == true && stage8Ready
         try {
-            PostKeySecurity.prepare(context,offer,manifest,store) { valid(captured) }
+            val walletRevision=com.example.license.CreditsClient.cacheUpdates.value
+            var confirmedAccount: JSONObject?=null
+            PostKeySecurity.prepare(context,offer,manifest,store,confirmSession = { confirmation ->
+                if (negotiated) transition(context,captured) {
+                    val saved = LicenseStorage.snapshot(context) ?: throw CloudStaleSession()
+                    val provisional = offer.sessionToken ?: saved.grant ?: throw CloudIntegrityError()
+                    val final = confirmation.signedToken ?: throw CloudIntegrityError()
+                    val deadline = LicenseClient.confirmedNegotiatedSession(context,captured.key,offer,captured.deadline,provisional,final)
+                        ?: throw CloudIntegrityError()
+                    if (!LicenseStorage.promoteGrantIfCurrent(context,saved,final) { valid(captured) }) throw CloudStaleSession()
+                    captured.deadline = deadline
+                    confirmedAccount=confirmation.account
+                }
+            }) { valid(captured) }
             // A new grant/candidate cannot reauthorize a process whose already
             // mapped active revision previously failed integrity.
             if (!stage8Ready) pinned?.let { active ->
                 val activeManifest = store.authorizedManifest(active.revisionId) ?: throw CloudIntegrityError()
                 PostKeySecurity.verify(context,activeManifest,store,{ valid(captured) },allModules = true)
             }
-            transition(context,captured) { stage8Ready = true; liveWake.trySend(Unit) }
+            transition(context,captured) {
+                stage8Ready = true
+                if (negotiated) {
+                    // Keep data out of the provisional presentation and publish
+                    // only after the exact locally verified signed promotion.
+                    com.example.license.CreditsClient.receiveAccount(context,captured.key,confirmedAccount,walletRevision)
+                    confirmedSession.value = captured.deadline
+                }
+                liveWake.trySend(Unit)
+            }
         } catch (failure: Exception) {
             // Definitive denial is handled immediately by the outer captured-
             // lease handler; don't spend time rechecking the old pinned UI.
-            if (failure is CloudHttpError && CloudSignalPolicy.definitiveSessionDenied(failure.status,failure.code))
+            if (failure is VerifiedArtifactMismatch || (failure is CloudHttpError && CloudSignalPolicy.definitiveSessionDenied(failure.status,failure.code)))
                 throw failure
             // A network interruption during /confirm does not invalidate the
             // previous verified bytes. Keep only their bounded, live interval.
@@ -693,12 +909,13 @@ object CloudUpdateCoordinator {
             }
         }
         var offer = initial ?: CloudOffer("unavailable",null,null,null)
-        if (retry && (manual || initial == null)) offer = renew(context, captured)
+        if (retry && (manual || initial == null)) offer = if (captured.deadline.session != null)
+            signalOffer ?: throw CloudHttpError(409,"SESSION_REVALIDATION_REQUIRED") else renew(context, captured)
         saveSignalCapability(captured, offer)
         if (!valid(captured)) throw CloudStaleSession()
         var manifest: CloudManifest? = null
         var rejectedManifest = false
-        if (offer.status == "available") {
+        if (offer.status == "available" || (offer.sessionProtocol == com.example.license.SessionLeaseContract.VERSION && offer.manifest != null)) {
             try {
                 manifest = CloudManifest.verify(requireNotNull(offer.manifest), local.base)
                 require(manifest.revision == offer.revision)
@@ -720,9 +937,14 @@ object CloudUpdateCoordinator {
             throw CloudAwaitingOffer()
         }
         if (manifest != null && !local.store.verifyOffer(manifest)) throw CloudManifestRejected()
+        // A signed current manifest can repair missing cache without requesting
+        // another attestation or rotating its already authenticated grant.
+        if (offer.sessionProtocol == com.example.license.SessionLeaseContract.VERSION && manifest != null &&
+            offer.status == "current") offer = offer.copy(status="available")
         prepareSecurity(context,captured,offer,securityManifest,local.store,allowHeld = manual)
         var preparedGrant = offer.grant
         var preparedRevision = securityManifest.revision
+        var selectedThisRun = false
         // On process startup select the still-compatible complete local active
         // revision or the latest already-staged one. Never repin a running UI.
         if (pinned == null) {
@@ -738,6 +960,7 @@ object CloudUpdateCoordinator {
                 transition(context,captured) {
                     if (pinned == null) {
                         pinned = selected
+                        selectedThisRun = true
                         presentationRevision = selectedManifest.revision
                         CloudLivePresentation.publish(selectedLabels)
                     }
@@ -770,6 +993,10 @@ object CloudUpdateCoordinator {
         if (manifest == null) throw CloudAwaitingOffer()
         if (!local.store.verifyOffer(manifest)) throw CloudManifestRejected()
         if (pinned?.revisionId == manifest.revision) {
+            if (selectedThisRun && offer.sessionProtocol == com.example.license.SessionLeaseContract.VERSION) {
+                publishState(captured, CloudUpdateState(active=pinned))
+                return
+            }
             publishCachedPresentation(context,captured,offer,manifest,local.store)
             publishState(captured, CloudUpdateState(active = pinned))
             return

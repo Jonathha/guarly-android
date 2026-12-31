@@ -36,6 +36,32 @@ class LicenseSessionInvalidationTest {
         SystemClock.elapsedRealtime() + 60_000L
     )
 
+    @Test fun negotiatedProvisionalStartsCloudButNeverPublishesGameSpaceGrant() = kotlinx.coroutines.runBlocking {
+        val gate=LicenseGateState()
+        val revision=GameSpaceSession.revision()
+        val now=System.currentTimeMillis()
+        val pending=LicenseClient.GrantDeadline(now+60_000L,SystemClock.elapsedRealtime()+60_000L).withSession(
+            requireNotNull(SessionLeaseContract.create(2,"provisional","a".repeat(64),
+                "00000000-0000-4000-8000-000000000001",now,now+SessionLeaseContract.RENEW_MS,now+60_000L)))
+        val old=deadline()
+        assertTrue(GameSpaceSession.publish(old,revision))
+        gate.published=old
+        gate.grantRevision=revision
+        gate.authorized=true
+        gate.remoteConfirmed=true
+        val result=LicenseClient.ActivationResult(true,"fixture",grant=pending,cloudKeyFingerprint="test",
+            commercialAccess=CommercialAccess.ACTIVE)
+        var acceptedCloud=false
+        assertTrue(gate.acceptFresh(result,pending,revision,{true}) { acceptedCloud=true;true })
+        assertTrue(acceptedCloud)
+        assertTrue(gate.authorized) // Base presentation can be shown.
+        assertFalse(gate.remoteConfirmed)
+        org.junit.Assert.assertNull(gate.published)
+        assertFalse(GameSpaceSession.confirmed())
+        assertFalse(GameSpaceSession.publish(pending,revision))
+        assertFalse(GameSpaceSession.activityAccess(revision))
+    }
+
     @Test fun denialClearsLiveGrantAndRejectsLatePublish() {
         val revision = GameSpaceSession.revision()
         var callbacks = 0

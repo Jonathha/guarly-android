@@ -37,10 +37,21 @@ public final class ForegroundAppWatcher {
     }
 
     public void targetResumed() {
-        cancelExitCheck();
+        OverlayPanelController panel = (OverlayPanelController) c.h;
+        boolean retracted = panel.host.retractTerminalExitEvidence(panel);
+        cancelExitCheck(false);
+        if (retracted) panel.saveVisualState();
     }
 
     public void cancelExitCheck() {
+        cancelExitCheck(true);
+    }
+
+    private void cancelExitCheck(boolean retract) {
+        if (retract) {
+            OverlayPanelController panel = (OverlayPanelController) c.h;
+            panel.host.retractTerminalExitEvidence(panel);
+        }
         exitCheck.invalidate();
         if (exitRequest != null) exitRequest.cancel();
         exitRequest = null;
@@ -65,6 +76,11 @@ public final class ForegroundAppWatcher {
                     : ForegroundExitCheck.Proof.UNKNOWN, retried);
             switch (decision) {
                 case STOP:
+                    // The existing probe has already supplied STOPPED evidence.
+                    // Journal it before crash diagnostics or window cleanup so
+                    // an Android low-memory death during that handoff can recover.
+                    OverlayPanelController panel = (OverlayPanelController) c.h;
+                    panel.host.noteTerminalExitEvidence(panel);
                     new OverlayCloseTask(this, crashed, token).run();
                     break;
                 case RETRY:
@@ -91,7 +107,7 @@ public final class ForegroundAppWatcher {
 
     void finishExit(long token, boolean crashed) {
         if (!ownsExit(token)) return;
-        cancelExitCheck();
+        cancelExitCheck(false); // Keep the durable witness for the verified terminal callback.
         ((OverlayPanelController) c.h).c.accept(crashed ? "game_crashed" : "game_closed");
     }
 

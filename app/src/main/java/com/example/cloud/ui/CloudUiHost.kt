@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,8 +67,9 @@ internal object CloudUiRuntime {
     private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var failedRevision: String? = null
     @Volatile private var persistedFailedRevision: String? = null
-    @Volatile var hasDrawn: Boolean = false
-        private set
+    private val drawWitness = PresentationDrawWitness()
+    val hasDrawn: Boolean get() = drawWitness.homeDrawn
+    val hasVerifiedPresentationDrawn: Boolean get() = drawWitness.presentationDrawn
 
     @Synchronized fun requiresFreshProcess(revisionId: String) = nativeExecutionRevision == revisionId
     @Synchronized fun hadNativeFailure(revisionId: String) = nativeFailureQueued == revisionId
@@ -76,9 +78,12 @@ internal object CloudUiRuntime {
     fun failurePersisted(revisionId: String) = persistedFailedRevision == revisionId
     fun markFailurePersisted(revisionId: String) { persistedFailedRevision = revisionId }
     fun drawn() {
-        val firstDraw = !hasDrawn
-        hasDrawn = true
-        if (firstDraw) AppLogStore.milestone("cloud", "Interface Nuvem desenhada e confirmada")
+        if (drawWitness.drawHome()) AppLogStore.milestone("cloud", "Home Nuvem desenhada e confirmada")
+    }
+
+    fun presentationDrawn(route: ProvisionalHomeRoute) {
+        if (drawWitness.drawPresentation())
+            AppLogStore.milestone("cloud", "Apresentação Nuvem desenhada: ${route.name}")
     }
     internal data class Loaded(
         val revisionId: String,
@@ -358,11 +363,18 @@ private tailrec fun Context.activityOrNull(): Activity? = when (this) {
 }
 
 @Composable
-internal fun CloudUiHost(remoteConfirmed: Boolean) {
+internal fun CloudUiHost(
+    remoteConfirmed: Boolean,
+    initialRoute: ProvisionalHomeRoute? = null,
+    waitingPresentation: (@Composable () -> Unit)? = null,
+    onInitialRouteApplied: () -> Unit = {},
+    onActiveRouteChanged: (ProvisionalHomeRoute) -> Unit = {}
+) {
     val context = LocalContext.current
     val activity = requireNotNull(context.activityOrNull())
     val app = activity.applicationContext
     val scope = rememberCoroutineScope()
+    val reportCurrentRoute by rememberUpdatedState(onActiveRouteChanged)
     var loaded by remember(activity) { mutableStateOf<CloudUiRuntime.Loaded?>(null) }
     var entry by remember(activity) { mutableStateOf<CloudUiEntry?>(null) }
     var failed by remember(activity) { mutableStateOf(false) }
@@ -505,10 +517,10 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
                 StartupLogCopy()
                 TextButton(onClick = {
                     activity.finishAndRemoveTask()
-                    // Explicit recovery action only, before any successful Home draw
+                    // Explicit recovery action only, before any verified presentation draw
                     // and with no active or pending Game Space panel. Never interrupt a
                     // running game or perform routine process replacement for updates.
-                    if ((failurePersisted || nativeSessionInterrupted) && !CloudUiRuntime.hasDrawn &&
+                    if ((failurePersisted || nativeSessionInterrupted) && !CloudUiRuntime.hasVerifiedPresentationDrawn &&
                         !com.zayon.optimize.overlay.OverlayService.c() &&
                         com.zayon.optimize.overlay.PanelAttempt.current == null) {
                         android.os.Process.killProcess(android.os.Process.myPid())
@@ -524,6 +536,7 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
             reopenEnabled = restartRequested != restartReady,
             onRetry = {}
         )
+        module == null && waitingPresentation != null -> waitingPresentation()
         module == null || (!remoteConfirmed && entry == null) -> Box(
             Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center
         ) {
@@ -554,16 +567,36 @@ internal fun CloudUiHost(remoteConfirmed: Boolean) {
                     val instance = module.entry.getDeclaredConstructor().newInstance()
                     entry = instance
                     instance.update(remoteConfirmed)
-                    instance.createView(activity, CloudUiReadyCallback {
-                        // A real Home draw is the health marker, not a loaded JAR.
-                        if (!CloudUiRuntime.hasDrawn) AppLogStore.diagnostic("startup", "CloudUiHost.firstDraw", "Primeiro desenho confirmado",
-                            android.os.SystemClock.elapsedRealtime() - viewStarted)
-                        CloudUiRuntime.drawn()
-                        scope.launch(Dispatchers.IO) {
-                            if (!CloudUiRuntime.hadNativeFailure(module.revisionId))
-                                CloudUpdateCoordinator.reportHealthy(app, module.revisionId)
+                    val handedOff = handoffProvisionalRoute(instance, remoteConfirmed, initialRoute)
+                    if (remoteConfirmed && instance is CloudUiNavigation) {
+                        instance.observeRoute { route ->
+                            // Preserve where the user was if a genuine new
+                            // revision re-enters the provisional presentation.
+                            if (CloudUpdateCoordinator.activeRevision(app)?.revisionId == module.revisionId)
+                                reportCurrentRoute(route)
                         }
-                    })
+                    }
+                    instance.createView(activity, object : CloudUiReadyCallback {
+                        private fun current() =
+                            CloudUpdateCoordinator.activeRevision(app)?.revisionId == module.revisionId
+
+                        override fun onFirstHomeDraw() {
+                            // A real Home draw is the health marker, not a
+                            // loaded JAR, a hidden tab or another route.
+                            if (!current()) return
+                            if (!CloudUiRuntime.hasDrawn) AppLogStore.diagnostic("startup", "CloudUiHost.firstDraw", "Primeiro desenho da Home confirmado",
+                                android.os.SystemClock.elapsedRealtime() - viewStarted)
+                            CloudUiRuntime.drawn()
+                            scope.launch(Dispatchers.IO) {
+                                if (current() && !CloudUiRuntime.hadNativeFailure(module.revisionId))
+                                    CloudUpdateCoordinator.reportHealthy(app, module.revisionId)
+                            }
+                        }
+
+                        override fun onFirstVerifiedPresentationDraw(route: ProvisionalHomeRoute) {
+                            if (current()) CloudUiRuntime.presentationDrawn(route)
+                        }
+                    }).also { if (handedOff) onInitialRouteApplied() }
                 } catch (error: Exception) {
                     failAfterInstantiation(error)
                 } catch (error: LinkageError) {
