@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 object AppLogStore {
     const val GENERAL_LIMIT_BYTES: Long = 1_048_576L // 1 MB
-    const val IMPORTANT_LIMIT_BYTES: Long = 5_242_880L // 5 MB
+    const val IMPORTANT_LIMIT_BYTES: Long = 10_485_760L // 10 MiB
     // Android Binder clipboard limit is ~1 MB; UTF-16 Strings take 2 bytes per char.
     const val CLIPBOARD_MAX_CHARS: Int = 400_000
     internal const val MAX_ENTRY_CHARS: Int = 4_000

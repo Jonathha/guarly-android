@@ -150,7 +150,7 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
         }
         val attempt = ownership.acquire()
         if (attempt == null) {
-            AppLogStore.info("billing", "Game Space não iniciado: pedido anterior ainda em andamento ($target)")
+            AppLogStore.warn("billing", "Game Space não iniciado: pedido anterior ainda em andamento")
             activity.setStartEnabled(true)
             message("Aguarde a confirmação do início anterior.")
             return

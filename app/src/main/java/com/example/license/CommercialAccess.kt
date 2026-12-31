@@ -8,6 +8,14 @@ enum class CommercialAccess {
     ACTIVE, TRIAL_EXHAUSTED, PLAN_EXPIRED, UNAVAILABLE;
 
     internal val requiresPurchase: Boolean get() = this != ACTIVE && this != UNAVAILABLE
+
+    /** A confirmed KEY is not necessarily a released commercial session. */
+    internal fun acceptedDiagnostic(provisional: Boolean): String = when (this) {
+        ACTIVE -> if (provisional) "KEY confirmada; verificando integridade" else "Sessão confirmada"
+        TRIAL_EXHAUSTED -> "KEY confirmada; período gratuito encerrado"
+        PLAN_EXPIRED -> "KEY confirmada; plano expirado"
+        UNAVAILABLE -> "KEY confirmada; acesso comercial não confirmado"
+    }
 }
 
 internal data class CommercialDecision(val access: CommercialAccess, val planEndsAt: Long? = null) {

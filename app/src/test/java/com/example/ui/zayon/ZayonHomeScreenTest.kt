@@ -62,6 +62,53 @@ class ZayonHomeScreenTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun walletRefreshFollowsCurrentAccessWithoutReplacingHome() {
+        val library = GameLibrary(ApplicationProvider.getApplicationContext<Context>())
+        val access = mutableStateOf(false)
+        var refreshes = 0
+        var home: View? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalCloudResourceContext provides CloudResourceFixture.resourceContext(LocalContext.current)) {
+                ZayonHomeScreen(
+                    gameLibrary = library,
+                    gamesRefreshKey = 0,
+                    onGamesChanged = {},
+                    gameFeaturesReady = false,
+                    accessConfirmed = access.value,
+                    onRefreshCredits = { refreshes++ },
+                    onContentViewReady = { home = it }
+                )
+            }
+        }
+        compose.waitUntil(5000) { home != null }
+        val original = requireNotNull(home)
+        val refresh = original.findViewById<View>(R.id.home_token_add)
+        assertNotNull(refresh)
+        compose.runOnIdle {
+            refresh.performClick()
+            assertEquals(0, refreshes)
+            access.value = true
+        }
+        compose.runOnIdle {
+            assertSame(original, home)
+            refresh.performClick()
+            assertEquals(1, refreshes)
+            access.value = false
+        }
+        compose.runOnIdle {
+            assertSame(original, home)
+            refresh.performClick()
+            assertEquals(1, refreshes)
+            access.value = true
+        }
+        compose.runOnIdle {
+            assertSame(original, home)
+            refresh.performClick()
+            assertEquals(2, refreshes)
+        }
+    }
+
+    @Test
     fun libraryReusesRowsAndLaunchesOnlyAfterConfirmation() {
         launches.clear()
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -79,6 +126,7 @@ class ZayonHomeScreenTest {
                     gamesRefreshKey = revision.intValue,
                     onGamesChanged = { revision.intValue++ },
                     gameFeaturesReady = allowed,
+                    accessConfirmed = allowed,
                     onRefreshCredits = {},
                     onContentViewReady = { home = it }
                 )
@@ -215,6 +263,7 @@ class ZayonHomeScreenTest {
                 gamesRefreshKey = 0,
                 onGamesChanged = {},
                 gameFeaturesReady = confirmed.value,
+                accessConfirmed = confirmed.value,
                 onGamePickerVisibilityChanged = { if (it) openings++ },
                 onRefreshCredits = {},
                 onContentViewReady = { home = it }

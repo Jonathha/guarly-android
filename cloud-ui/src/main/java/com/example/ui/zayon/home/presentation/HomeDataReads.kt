@@ -2,6 +2,7 @@ package com.example.ui.zayon
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -20,6 +21,7 @@ internal suspend fun ProduceStateScope<HomeAccountRead<HomeAccount>>.loadHomeAcc
     context: Context, creditsRevision: Long, neutralAccount: HomeAccount
 ) {
     val reading = HomeAccountRead.pending<HomeAccount>(creditsRevision)
+    val started = SystemClock.elapsedRealtime()
     try {
         val result = withContext(Dispatchers.IO) {
             val cached = CreditsClient.readCached(context)
@@ -29,11 +31,15 @@ internal suspend fun ProduceStateScope<HomeAccountRead<HomeAccount>>.loadHomeAcc
         }
         if (CreditsClient.cacheUpdates.value == reading.revision) {
             value = reading.resolved(result)
+            AppLogStore.diagnostic("startup", "HomeDataReads.account", "Leitura local da conta concluída",
+                SystemClock.elapsedRealtime() - started)
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
-        AppLogStore.warn("cloud", "Não foi possível ler os dados locais da Home: ${failure.javaClass.simpleName}")
+        AppLogStore.warn("cloud", "Não foi possível ler os dados locais da Home", failure)
+        AppLogStore.diagnostic("startup", "HomeDataReads.account", "Leitura local da conta falhou",
+            SystemClock.elapsedRealtime() - started)
         if (CreditsClient.cacheUpdates.value == reading.revision) {
             value = reading.unavailable(neutralAccount)
         }
@@ -49,7 +55,7 @@ internal fun readHomePlanClock(credits: CreditsClient.Result?, active: Boolean):
         value = now
         if (active) {
             while (true) {
-                delay(homePlanNextRefresh(credits, now) ?: break)
+                delay(nextHomePlanRefresh(credits, now) ?: break)
                 now = System.currentTimeMillis()
                 value = now
             }
@@ -62,13 +68,18 @@ internal fun readHomePlanClock(credits: CreditsClient.Result?, active: Boolean):
 internal fun readHomeLibrary(context: Context, gameLibrary: GameLibrary, gamesRefreshKey: Int, lifecycleState: Lifecycle.State): HomeLibrary? {
     val libraryRead by produceState(HomeLocalRead.pending<HomeLibrary>(), gameLibrary, gamesRefreshKey, lifecycleState) {
         if (value.shouldReadLibrary(lifecycleState == Lifecycle.State.RESUMED)) {
+            val started = SystemClock.elapsedRealtime()
             try {
                 val result = withContext(Dispatchers.IO) { loadLibrary(context, gameLibrary) }
                 value = value.resolved(result)
+                AppLogStore.diagnostic("startup", "HomeDataReads.library", "Leitura local da biblioteca concluída",
+                    SystemClock.elapsedRealtime() - started)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                AppLogStore.warn("cloud", "Não foi possível ler a biblioteca local da Home: ${failure.javaClass.simpleName}")
+                AppLogStore.warn("cloud", "Não foi possível ler a biblioteca local da Home", failure)
+                AppLogStore.diagnostic("startup", "HomeDataReads.library", "Leitura local da biblioteca falhou",
+                    SystemClock.elapsedRealtime() - started)
                 value = value.unavailable()
             }
         }

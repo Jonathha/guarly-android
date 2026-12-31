@@ -473,7 +473,7 @@ object LicenseClient {
         } catch (error: Exception) {
             validationCancelled = error is java.util.concurrent.CancellationException
             if (validationCancelled) throw error
-            com.example.data.logs.AppLogStore.error("license", "Falha na etapa $phase: ${error.javaClass.simpleName}")
+            com.example.data.logs.AppLogStore.error("license", "stage=LicenseClient.activateInternal; Falha na etapa $phase", error)
             if (error is java.net.SocketTimeoutException) ActivationResult(false, LOOKUP_TIMEOUT_MESSAGE, temporary = true)
             else if (isNetworkError(error)) ActivationResult(false, OFFLINE_MESSAGE, offline = true)
             else if (error is java.io.IOException || error is org.json.JSONException)

@@ -125,6 +125,28 @@ class AppLogStoreTest {
     }
 
     @Test
+    fun expandedJournalRetainsMoreThanOldLimitAndCopyRemainsBounded() = withTempDir { dir ->
+        val writer = AppLogStore.LocalLogWriter(dir = dir)
+        // More than 5 MiB, with non-secret, complete entries retained on disk.
+        val body = "registro de inicialização ".repeat(120)
+        for (i in 1..2100) {
+            writer.appendSync(AppLogStore.Level.IMPORTANT,
+                AppLogStore.formatLine(AppLogStore.Level.IMPORTANT, "startup", "evento-$i $body"))
+        }
+        val reopened = AppLogStore.LocalLogWriter(dir = dir)
+        assertTrue(reopened.currentSizeBytes() > 5L * 1024 * 1024)
+        assertTrue(reopened.currentSizeBytes() <= AppLogStore.IMPORTANT_LIMIT_BYTES)
+        val payload = reopened.buildCopyPayload("H")
+        assertTrue(payload.truncated)
+        assertTrue(payload.text.length <= AppLogStore.CLIPBOARD_MAX_CHARS)
+        assertTrue(payload.text.contains("evento-2100 "))
+        assertFalse(payload.text.contains("evento-1 "))
+        val journal = reopened.readAllForTest()
+        assertTrue(journal.contains("evento-1 "))
+        assertTrue(journal.contains("evento-2100 "))
+    }
+
+    @Test
     fun sanitizesSecretsAndKeys() {
         val raw = "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdef1234567890 " +
             "license_key=LT-1234-ABCD-9999 GRLY-ABCD-1234-EFGH " +

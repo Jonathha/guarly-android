@@ -2,9 +2,6 @@ package com.example.license
 
 import android.content.Context
 import com.example.basepatch.StartupPresentation
-import com.example.cloud.ui.ProvisionalHome
-import com.example.cloud.ui.ProvisionalHomeNavigation
-import com.example.cloud.ui.ProvisionalHomePresentation
 import com.example.cloud.ui.ProvisionalHomeRoute
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -135,8 +132,6 @@ internal class LicenseGateState : ViewModel() {
     var commercialAccess by mutableStateOf(CommercialAccess.UNAVAILABLE)
     var commercialPlanEndsAt: Long? = null
     var purchaseReturnPending = false
-    // Presentation-only witness of an actual prior Home draw for this KEY.
-    var priorHome by mutableStateOf(false)
     // The earlier feature grant, if any, is retained solely for an already
     // launched game until the original signed deadline or foreground return.
     private var continuedGameGrant: LicenseClient.GrantDeadline? = null
@@ -257,14 +252,6 @@ internal fun LicenseGate(content: @Composable (
 ) -> Unit) {
     val context = LocalContext.current
     val opening = remember { movableContentOf { NeutralOpening() } }
-    // The public Home can move into the verified host's waiting slot, preserving
-    // its scroll and composition until the authorized UI can actually replace it.
-    val publicHome = remember {
-        movableContentOf<ProvisionalHomePresentation> { state ->
-            ProvisionalHome(state.route, state.navigate, state.failure, state.busy,
-                definitive = state.definitive, paused = state.paused, onRetry = state.retry)
-        }
-    }
     var policyAttempt by remember { mutableStateOf(0) }
     val updates: UpdateState = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = ProcessLicenseModels.current)
     var policyChecked by updates::checked
@@ -330,8 +317,6 @@ internal fun LicenseGate(content: @Composable (
     var remoteConfirmed by gate::remoteConfirmed
     var checkedEntry by gate::checkedEntry
     var grantRevision by gate::grantRevision
-    var provisionalRoute by rememberSaveable(grantRevision) { mutableStateOf(ProvisionalHomeRoute.HOME) }
-    var provisionalRoutePending by rememberSaveable(grantRevision) { mutableStateOf(false) }
     var sessionRetryMessage by gate::sessionRetryMessage
     val revalidation = gate.revalidation
     var activating by remember { mutableStateOf(false) }
@@ -379,7 +364,10 @@ internal fun LicenseGate(content: @Composable (
         grantDeadline = confirmed
         gate.published = confirmed
         gate.publishedKeyFingerprint = gate.grantKeyFingerprint
+        val justConfirmed = !remoteConfirmed
         remoteConfirmed = true
+        if (justConfirmed) com.example.data.logs.AppLogStore.diagnostic("startup",
+            "LicenseGate.definitiveSession", "Integridade confirmada; sessão liberada")
     }
 
     val animatedProgress by animateIntAsState(
@@ -410,7 +398,6 @@ internal fun LicenseGate(content: @Composable (
             gate.awaitingPolicyForGrant = false
             gate.commercialAccess = CommercialAccess.UNAVAILABLE
             gate.commercialPlanEndsAt = null
-            gate.priorHome = false
             gate.clearPublished()
             if (invalidation.commercialCheck)
                 com.example.cloud.CloudUpdateCoordinator.suspendForCommercialRecheck(invalidation.revision)
@@ -473,7 +460,8 @@ internal fun LicenseGate(content: @Composable (
             if (result.sessionRenewal) com.example.cloud.CloudUpdateCoordinator.ownsDefinitive(deadline,revision)
             else com.example.cloud.CloudUpdateCoordinator.acceptAuthorization(context.applicationContext,result,revision)
         }
-        if (accepted) com.example.data.logs.AppLogStore.milestone("license", "Sessão confirmada")
+        if (accepted) com.example.data.logs.AppLogStore.diagnostic("license", "LicenseGate.acceptFresh",
+            result.commercialAccess.acceptedDiagnostic(deadline.provisional))
         return accepted
     }
 
@@ -519,9 +507,6 @@ internal fun LicenseGate(content: @Composable (
                     }
                 }
                 if (!policyReadyNow() || GameSpaceSession.revision() != requestedRevision || authorized) return@withLock
-                gate.priorHome = false
-                provisionalRoute = ProvisionalHomeRoute.HOME
-                provisionalRoutePending = false
                 activating = true
                 verifyStep = 0
                 progress = 4
@@ -593,10 +578,7 @@ internal fun LicenseGate(content: @Composable (
         gate.retryTemporary = false
         try {
             val readStarted = android.os.SystemClock.elapsedRealtime()
-            val (savedKey, priorHome) = withContext(Dispatchers.IO) {
-                val saved = LicenseStorage.readLicenseKey(context)
-                saved to (saved != null && LicenseStorage.hasFinalPresentationMarker(context))
-            }
+            val savedKey = withContext(Dispatchers.IO) { LicenseStorage.readLicenseKey(context) }
             com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.localRead", "Leitura local concluída",
                 android.os.SystemClock.elapsedRealtime() - readStarted)
             if (savedKey == null || (gate.publishedKeyFingerprint != null &&
@@ -623,7 +605,11 @@ internal fun LicenseGate(content: @Composable (
             val requestedRevision = GameSpaceSession.revision()
             val started = android.os.SystemClock.elapsedRealtime()
             com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.verifyRequest", "Consulta de validação iniciada")
+            val waitStarted = android.os.SystemClock.elapsedRealtime()
             val signingPreflight = gate.takeSigningCheck(entry)
+            com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.signingPreflightWait",
+                if (signingPreflight != null) "Consulta antecipada recebida" else "Sem consulta antecipada disponível",
+                android.os.SystemClock.elapsedRealtime() - waitStarted)
             if (!ProcessForegroundEntries.isForeground() || entry != foregroundEntry) return@withLock
             val restoreResult = SessionPolicy.revalidate {
                 if (!ProcessForegroundEntries.isForeground()) throw kotlinx.coroutines.CancellationException("Process entered background")
@@ -655,9 +641,9 @@ internal fun LicenseGate(content: @Composable (
                 }
                 val publishStarted = android.os.SystemClock.elapsedRealtime()
                 val accepted=deadline != null && acceptFresh(restoreResult,deadline,requestedRevision)
-                if (accepted) gate.priorHome = priorHome
                 com.example.data.logs.AppLogStore.diagnostic("startup", "LicenseGate.publishUi",
-                    if (accepted) "Sessão entregue à interface" else "Interface ainda aguardando confirmação",
+                    if (accepted && deadline?.provisional == true) "KEY confirmada; aguardando integridade"
+                    else if (accepted) "Resposta de autorização processada" else "Interface ainda aguardando confirmação",
                     android.os.SystemClock.elapsedRealtime() - publishStarted)
                 if (!accepted) {
                     if (deadline != null && !policyReadyNow() && retainedNow()) {
@@ -927,34 +913,8 @@ internal fun LicenseGate(content: @Composable (
         return
     }
     if (authorized) {
-        val mayPresentPublicHome = ProvisionalHomeNavigation.eligible(
-            gate.priorHome, grantDeadline?.session != null, authorized, sameSession,
-            grantDeadline?.remainingMs() ?: 0L, policyReadyNow()
-        )
-        val waitingPresentation: (@Composable () -> Unit)? = if (mayPresentPublicHome) ({
-            // Route handoff is armed only after this presentation really composes.
-            SideEffect { provisionalRoutePending = true }
-            val failure = cloudState.hasFailure || offline || sessionRetryMessage.isNotBlank()
-            val paused = !failure && !cloudState.busy && cloudState.active == null &&
-                cloudState.message.isNotBlank()
-            publicHome(ProvisionalHomePresentation(
-                provisionalRoute, { provisionalRoute = it }, failure,
-                cloudState.busy || (remoteConfirmed && cloudState.active != null), paused, remoteConfirmed,
-                retry = {
-                    if (!com.example.cloud.CloudUpdateCoordinator.retry(context)) {
-                        checkedEntry = -1L
-                        retryRequests++
-                    }
-                }
-            ))
-        }) else null
         val provisionalPresentation = grantDeadline?.session != null && !remoteConfirmed && sameSession &&
             (grantDeadline?.remainingMs() ?: 0L) > 0L && policyReadyNow() && !offline && sessionRetryMessage.isBlank()
-        if (waitingPresentation != null && (!remoteConfirmed || cloudState.active == null)) {
-            // Installed UI only; never instantiate a module while provisional.
-            waitingPresentation()
-            return
-        }
         if (provisionalPresentation) {
             val retry: () -> Unit = {
                 if (!com.example.cloud.CloudUpdateCoordinator.retry(context)) { checkedEntry = -1L; retryRequests++ }
@@ -963,9 +923,11 @@ internal fun LicenseGate(content: @Composable (
             // while its signed session is provisional.
             if (cloudState.hasFailure) SessionBlockedNotice { SessionRetryNotice(cloudState.message,false,retry) }
             else if (cloudState.finalValidation) FinalValidationNotice(cloudState)
-            else CloudOpeningNotice(cloudState.copy(active=null,message=cloudState.message.ifBlank {
-                "KEY confirmada. Verificando a integridade antes de liberar os recursos."
-            }),onRetry=retry)
+            else if (cloudState.cachedValidation || cloudState.total == 0) {
+                if (!cloudState.busy && cloudState.message.isNotBlank())
+                    CloudOpeningNotice(cloudState.copy(active = null), onRetry = retry)
+                else opening()
+            } else CloudOpeningNotice(cloudState.copy(active = null), onRetry = retry)
             return
         }
         if (cloudState.active == null && !entryBlocked) {
@@ -1002,11 +964,8 @@ internal fun LicenseGate(content: @Composable (
             }) {
                 if (cloudState.active != null && (!invalidation.commercialCheck || sameSession) &&
                     !deferredCommercialCheck && (grantDeadline?.session == null || remoteConfirmed)) {
-                    content(!entryBlocked,
-                        provisionalRoute.takeIf { !entryBlocked && mayPresentPublicHome && provisionalRoutePending },
-                        waitingPresentation.takeIf { !entryBlocked },
-                        { provisionalRoutePending = false },
-                        { route -> provisionalRoute = route })
+                    // Preserve the installed module's ABI; no alternate Home is supplied.
+                    content(!entryBlocked, null, null, {}, {})
                 }
             }
             if (entryBlocked) when {
@@ -1280,7 +1239,7 @@ internal fun CloudOpeningNotice(
     // Reuse this original preparation card when the Rust renderer is unavailable,
     // keeping the actual coordinator stage, not a fabricated transfer.
     val paused = !readyToReopen && !validating && !state.busy && state.message.isNotBlank()
-    val knownSize = !validating && state.totalBytes > 0L
+    val knownSize = !validating && !state.cachedValidation && state.totalBytes > 0L
     val target = if (knownSize) (state.bytes.toDouble() / state.totalBytes).toFloat().coerceIn(0f, 1f) else 0f
     val progress by androidx.compose.animation.core.animateFloatAsState(
         targetValue = target, animationSpec = tween(presentation.cloudProgressMs, easing = LinearOutSlowInEasing),
@@ -1333,7 +1292,9 @@ internal fun CloudOpeningNotice(
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(if (validating) stringResource(com.example.R.string.integrity_verification_stage,
                             RustKeyUi.STEP_COUNT, RustKeyUi.STEP_COUNT)
-                        else if (readyToReopen) "Verificação concluída" else if (paused) "Download pausado" else "Download", color = soft,
+                        else if (readyToReopen) "Verificação concluída"
+                        else if (knownSize) if (paused) "Download pausado" else "Download"
+                        else if (paused) "Preparação pausada" else "Preparação", color = soft,
                             style = MaterialTheme.typography.labelMedium)
                         if (knownSize) {
                             Text("${(target * 100).toInt()}%", color = accent,

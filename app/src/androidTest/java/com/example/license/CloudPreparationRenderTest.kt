@@ -77,12 +77,26 @@ class CloudPreparationRenderTest {
             }
         }
         verifyCommon()
-        compose.onNodeWithText("Download").assertIsDisplayed()
+        compose.onNodeWithText("Preparação").assertIsDisplayed()
+        compose.onNodeWithText("Download").assertDoesNotExist()
         compose.onNodeWithText("Aguardando os componentes disponíveis").assertIsDisplayed()
         compose.onNodeWithText("Continuar agora").assertDoesNotExist()
         compose.onNodeWithText("Copiar logs").assertDoesNotExist()
         compose.onNodeWithText("REABRIR O APP").assertDoesNotExist()
         capture("dark-initial")
+
+        // A saved revision may still require confirmation, without downloading bytes.
+        compose.runOnIdle {
+            state.value = CloudUpdateState(busy = false, cachedValidation = true,
+                completed = 9, total = 9, bytes = 100, totalBytes = 100,
+                message = "Preparação aguardando confirmação.")
+        }
+        verifyCommon()
+        compose.onNodeWithText("Preparação pausada").assertIsDisplayed()
+        compose.onNodeWithText("Download pausado").assertDoesNotExist()
+        compose.onNodeWithText("100%").assertDoesNotExist()
+        compose.onNodeWithText("Copiar logs").assertDoesNotExist()
+        compose.onNodeWithText("Continuar agora").assertIsDisplayed()
 
         compose.runOnIdle {
             state.value = CloudUpdateState(busy=false, completed=3, total=9, bytes=37,

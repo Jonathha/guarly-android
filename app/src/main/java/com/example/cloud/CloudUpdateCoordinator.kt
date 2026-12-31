@@ -849,6 +849,8 @@ object CloudUpdateCoordinator {
             publishState(captured, CloudUpdateState.securityPreparation(readyCache))
         }
         val preservePinned = pinned?.revisionId?.let { it != manifest.revision } == true && stage8Ready
+        val preparationStarted = SystemClock.elapsedRealtime()
+        AppLogStore.diagnostic("startup", "CloudUpdateCoordinator.prepareSecurity", "Preparação de integridade iniciada")
         try {
             val walletRevision=com.example.license.CreditsClient.cacheUpdates.value
             var confirmedAccount: JSONObject?=null
@@ -864,6 +866,8 @@ object CloudUpdateCoordinator {
                     confirmedAccount=confirmation.account
                 }
             }) { valid(captured) }
+            AppLogStore.diagnostic("startup", "CloudUpdateCoordinator.prepareSecurity",
+                "Preparação inicial concluída", SystemClock.elapsedRealtime() - preparationStarted)
             // A new grant/candidate cannot reauthorize a process whose already
             // mapped active revision previously failed integrity.
             if (!stage8Ready) pinned?.let { active ->
@@ -880,7 +884,11 @@ object CloudUpdateCoordinator {
                 }
                 liveWake.trySend(Unit)
             }
+            AppLogStore.diagnostic("startup", "CloudUpdateCoordinator.prepareSecurity",
+                "Verificação final concluída", SystemClock.elapsedRealtime() - preparationStarted)
         } catch (failure: Exception) {
+            if (failure !is java.util.concurrent.CancellationException)
+                AppLogStore.warn("cloud", "stage=CloudUpdateCoordinator.prepareSecurity; Verificação interrompida; elapsed=${SystemClock.elapsedRealtime() - preparationStarted}ms", failure)
             // Definitive denial is handled immediately by the outer captured-
             // lease handler; don't spend time rechecking the old pinned UI.
             if (failure is VerifiedArtifactMismatch || (failure is CloudHttpError && CloudSignalPolicy.definitiveSessionDenied(failure.status,failure.code)))

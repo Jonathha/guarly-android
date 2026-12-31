@@ -391,6 +391,7 @@ fun MainApp(
                                 gamesRefreshKey = gamesRefreshKey,
                                 onGamesChanged = { gamesRefreshKey++ },
                                 gameFeaturesReady = canOpenProtectedFeature,
+                                accessConfirmed = remoteConfirmed,
                                 homeVisible = current == AppScreen.HOME,
                                 onGamePickerVisibilityChanged = { homePickerOpen = it },
                                 onRefreshCredits = { hostActivity?.let { com.example.license.WalletSheet.show(it) } },

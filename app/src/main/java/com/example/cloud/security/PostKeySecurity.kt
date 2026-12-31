@@ -32,13 +32,25 @@ internal object PostKeySecurity {
         val catalog = requireNotNull(manifest.apkCatalog).objectModule()
         val engine = manifest.modules.single { it.id == "security-engine" }
         if (!validSession()) throw CloudStaleSession()
+        val resourceStarted = android.os.SystemClock.elapsedRealtime()
         CloudTransport.fetch(offer, manifest, catalog, store, validSession, {})
         if (!validSession()) throw CloudStaleSession()
         CloudTransport.fetch(offer, manifest, engine, store, validSession, {})
+        com.example.data.logs.AppLogStore.diagnostic("startup", "PostKeySecurity.securityResources",
+            "Recursos de verificação preparados", android.os.SystemClock.elapsedRealtime() - resourceStarted)
+        val verifyStarted = android.os.SystemClock.elapsedRealtime()
         val measured = verify(context, manifest, store, validSession)
+        com.example.data.logs.AppLogStore.diagnostic("startup", "PostKeySecurity.verifyLocal",
+            "Conferência local concluída", android.os.SystemClock.elapsedRealtime() - verifyStarted)
+        val confirmStarted = android.os.SystemClock.elapsedRealtime()
         val signed = CloudTransport.confirm(offer, manifest, measured, validSession)
+        com.example.data.logs.AppLogStore.diagnostic("startup", "PostKeySecurity.confirmRemote",
+            "Resposta de confirmação recebida", android.os.SystemClock.elapsedRealtime() - confirmStarted)
+        val publishStarted = android.os.SystemClock.elapsedRealtime()
         confirmSession(signed)
         store.confirmProduct(validSession)
+        com.example.data.logs.AppLogStore.diagnostic("startup", "PostKeySecurity.confirmLocal",
+            "Confirmação local concluída", android.os.SystemClock.elapsedRealtime() - publishStarted)
     }
 
     @Synchronized

@@ -3,6 +3,9 @@ package com.example.ui.zayon
 import android.content.Context
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,17 +34,20 @@ fun ZayonHomeScreen(
     onGamePickerVisibilityChanged: (Boolean) -> Unit = {},
     onRefreshCredits: () -> Unit,
     onContentViewReady: ((View) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accessConfirmed: Boolean = false
 ) {
     val context = cloudContext()
-    val creditsRevision by CreditsClient.cacheUpdates.collectAsStateWithLifecycle()
     val neutralAccount = HomeAccount(null, "––––––––")
-    val accountRead by produceState(HomeAccountRead.pending<HomeAccount>(creditsRevision), context, creditsRevision) {
-        loadHomeAccountState(context, creditsRevision, neutralAccount)
-    }
-    // A cache invalidation can precede the next gate/composition transition.
-    // Do not draw a previous KEY's account while the new cache read is pending.
-    val account = accountRead.visibleValue(CreditsClient.cacheUpdates.value) ?: neutralAccount
+    val account = if (accessConfirmed) {
+        val creditsRevision by CreditsClient.cacheUpdates.collectAsStateWithLifecycle()
+        val accountRead by produceState(HomeAccountRead.pending<HomeAccount>(creditsRevision), context, creditsRevision) {
+            loadHomeAccountState(context, creditsRevision, neutralAccount)
+        }
+        // A cache invalidation can precede the next gate/composition transition.
+        // Do not draw a previous KEY's account while the new cache read is pending.
+        accountRead.visibleValue(CreditsClient.cacheUpdates.value) ?: neutralAccount
+    } else neutralAccount
     // Preserve state across a real process start using a host-readable scalar.
     val pickerState = androidx.compose.runtime.saveable.rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.Saver<IslanderMode?, String>(
@@ -50,7 +56,6 @@ fun ZayonHomeScreen(
         )
     ) { mutableStateOf<IslanderMode?>(null) }
     var picker by pickerState
-    val homeController = remember { HomeAnimController() }
     val launchSheetState = remember { mutableStateOf<GameLaunchSheet?>(null) }
     val launchSheet by launchSheetState
     val sheetOpenState = remember { mutableStateOf(false) }
@@ -74,7 +79,7 @@ fun ZayonHomeScreen(
             if (visible && !sheetOpen && picker == null) pending = target
         }
     }
-    val refreshCredits by rememberUpdatedState(onRefreshCredits)
+    val refreshCredits by rememberUpdatedState<() -> Unit>({ if (accessConfirmed) onRefreshCredits() })
     HomeOpenEffect(context, pendingState, pickerState, sheetOpenState, launchSheetState,
         gameFeaturesReady, active, library, gamesRefreshKey, gameLibrary, onGamesChanged)
     BackHandler(enabled = pending != null) { pending = null }
@@ -83,9 +88,18 @@ fun ZayonHomeScreen(
         launchSheet?.b()
     }
 
-    HomeNativeContent(modifier, homeController, account, library, requestOpen, planClock,
-        launchSheet, gameFeaturesReady, onContentViewReady, { refreshCredits() }) {
-        if (picker == null && !sheetOpen) picker = IslanderMode.Library
+    Box(modifier = modifier.fillMaxSize()) {
+        HomeNativeContent(Modifier, account, library, requestOpen, planClock,
+            onContentViewReady, { refreshCredits() }) {
+            if (picker == null && !sheetOpen) picker = IslanderMode.Library
+        }
+        // The existing launch sheet stays with the controller that owns its
+        // lifecycle. The Home renderer itself no longer depends on it.
+        launchSheet?.let { sheet ->
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { sheet },
+                onReset = null, onRelease = { it.setLaunchEnabled(false) },
+                update = { it.setLaunchEnabled(gameFeaturesReady) })
+        }
     }
 
     picker?.let { mode ->

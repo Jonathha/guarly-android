@@ -27,7 +27,7 @@ internal class HomeAnimController {
         if (accountChanged || planClock != lastPlanClock) {
             // The clock triggers a rebind, but a new wallet can arrive before
             // the coroutine updates its value. Use current wall time.
-            bindTokenBar(root.context, root, account?.credits,
+            bindHomeTokens(root.context, root, account?.credits,
                 nowMillis = System.currentTimeMillis(), onRefreshCredits = refreshCredits)
             lastPlanClock = planClock
         }

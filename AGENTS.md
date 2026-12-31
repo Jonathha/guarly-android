@@ -11,6 +11,12 @@ Este projeto usa duas áreas com responsabilidades diferentes.
 - `cloud/local-patches.json`: slots locais com implementação original na OB e correção compatível baixável (native-so por ABI ou dados usados por consumidor explícito). Não inclua código de autorização, integridade, carregador, serviços privilegiados ou módulos protegidos neste canal. Não sobrescreva APK nem código carregado no processo.
 - Bibliotecas de runtime compartilhadas (por exemplo AndroidX e Kotlin) podem ficar instaladas quando a base ou o contrato necessitam delas; os módulos as reutilizam, sem empacotar outra cópia. Tamanho do APK sozinho não comprova a separação: examine as definições reais de classes e recursos do projeto.
 
+## Localizar a Home original
+
+- Apresentação, animações e leitura dos dados: [cloud-ui/src/main/java/com/example/ui/zayon/home/presentation/](cloud-ui/src/main/java/com/example/ui/zayon/home/presentation/README.md).
+- Navegação e orquestração de ações: `cloud-ui/src/main/java/com/example/ui/zayon/ZayonHomeScreen.kt` e `HomeOpenEffect.kt`. Não misturar essas decisões com o renderizador.
+- A pasta de apresentação é uma organização de código-fonte dentro de `ui-shell`, não um artefato adicional. A autoridade do empacotamento, da autorização e da integridade continua sendo o contrato existente em `cloud/modules.json`.
+
 ## Como alterar ou adicionar uma tela
 
 Trabalhe no módulo baixável correspondente. A navegação de uma nova tela também pertence ao módulo (não ao bootstrap). Use contratos e primitivas instaladas para operações do Android que precisam de permissões, serviços, armazenamento ou autorização. A orquestração de recursos e a implementação de suas decisões/ações de produto pertencem ao módulo protegido; a infraestrutura instalada não deve executar a funcionalidade inteira sem o módulo. Não faça a tela solicitar/baixar sua própria atualização: o coordenador central baixa, valida e ativa a geração inteira.
