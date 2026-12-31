@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 
 /** Never prompt for a new notification permission. Existing app permission is enough. */
@@ -25,14 +26,26 @@ internal class CloudProgressNotification(private val context: Context) {
                 manager.createNotificationChannel(NotificationChannel(CHANNEL, "Atualizações", NotificationManager.IMPORTANCE_LOW))
             val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             val pending = launch?.let { PendingIntent.getActivity(context, ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+            val progress = cloudProgressDisplay(bytes, expected) { Formatter.formatShortFileSize(context, it) }
             manager.notify(ID, NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("Atualizando o aplicativo")
-                .setContentText("$done/$total arquivos")
-                .setProgress(100, if (expected > 0) (100L * bytes / expected).toInt().coerceIn(0,100) else 0, expected <= 0)
+                .setContentText(progress.text)
+                .setProgress(100, progress.percent, progress.indeterminate)
                 .setContentIntent(pending).setOnlyAlertOnce(true).setOngoing(false).build())
         }
     }
     fun clear() { runCatching { manager?.cancel(ID) } }
     companion object { private const val CHANNEL = "guarly_cloud"; private const val ID = 8049 }
+}
+
+/** Text and bar use the same retained-byte progress; cached objects count as prepared. */
+internal data class CloudProgressDisplay(val text: String, val percent: Int, val indeterminate: Boolean)
+
+internal fun cloudProgressDisplay(bytes: Long, expected: Long, formatSize: (Long) -> String): CloudProgressDisplay {
+    if (expected <= 0L) return CloudProgressDisplay("Preparando atualização…", 0, true)
+    val prepared = bytes.coerceIn(0L, expected)
+    val percent = if (prepared == expected) 100 else
+        (prepared.toDouble() / expected * 100).toInt().coerceIn(0, 99)
+    return CloudProgressDisplay("${formatSize(prepared)} de ${formatSize(expected)} · $percent%", percent, false)
 }
