@@ -22,6 +22,15 @@ final class OverlayPanelControllerWindows {
     }
 
     static WindowManager.LayoutParams H(OverlayPanelController controller, int i, int i2, boolean z) {
+        WindowManager.LayoutParams layoutParams = visualParams(i, i2, z);
+        float f = controller.L;
+        if (f >= 0.0f) {
+            layoutParams.screenBrightness = f;
+        }
+        return layoutParams;
+    }
+
+    static WindowManager.LayoutParams visualParams(int i, int i2, boolean z) {
         WindowManager.LayoutParams layoutParams = new WindowManager.LayoutParams(i, i2, 2038, !z ? 16778040 : 16778024, -3);
         layoutParams.gravity = 8388659;
         int i3 = Build.VERSION.SDK_INT;
@@ -30,10 +39,6 @@ final class OverlayPanelControllerWindows {
             layoutParams.setFitInsetsTypes(0);
         } else if (i3 >= 28) {
             layoutParams.layoutInDisplayCutoutMode = 1;
-        }
-        float f = controller.L;
-        if (f >= 0.0f) {
-            layoutParams.screenBrightness = f;
         }
         if (!z) {
             layoutParams.alpha = 0.8f;

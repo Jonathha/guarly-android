@@ -1,19 +1,22 @@
 package com.example.ui.zayon;
 
 import android.graphics.Rect;
-import java.util.ArrayList;
+import java.util.List;
 
 final class OverlayDockGeometry {
     private OverlayDockGeometry() {}
 
     static float updateBounds(OverlayPanelController panel, float[] frame) {
-        OverlayTheme theme = panel.j;
+        return updateBounds(panel.j, panel.E, panel.x, frame);
+    }
+
+    static float updateBounds(OverlayTheme theme, String dock, android.view.WindowManager.LayoutParams bounds, float[] frame) {
         float scale = theme.e;
         float left = frame[0];
         float right = frame[2] + left;
-        if ("left".equals(panel.E) || "right".equals(panel.E)) {
+        if ("left".equals(dock) || "right".equals(dock)) {
             float screenWidth = theme.f / scale;
-            if ("left".equals(panel.E)) {
+            if ("left".equals(dock)) {
                 right = Math.max(right, 32.0f);
                 left = 0.0f;
             } else {
@@ -21,10 +24,10 @@ final class OverlayDockGeometry {
                 right = Math.max(right, screenWidth);
             }
         }
-        panel.x.x = Math.round(left * scale);
-        panel.x.y = Math.round(frame[1] * scale);
-        panel.x.width = Math.max(1, Math.round((right - left) * scale));
-        panel.x.height = Math.max(1, Math.round(frame[3] * scale));
+        bounds.x = Math.round(left * scale);
+        bounds.y = Math.round(frame[1] * scale);
+        bounds.width = Math.max(1, Math.round((right - left) * scale));
+        bounds.height = Math.max(1, Math.round(frame[3] * scale));
         return scale;
     }
 
@@ -51,31 +54,34 @@ final class OverlayDockGeometry {
     }
 
     static float[] dockedFrame(OverlayPanelController panel) {
-        OverlayTheme theme = panel.j;
+        return dockedFrame(panel.j, panel.C, panel.D, panel.E, panel.F, panel.G, panel.J);
+    }
+
+    static float[] dockedFrame(OverlayTheme theme, float positionX, float positionY, String dock,
+                               float size, float opacity, List<?> cutouts) {
         float screenWidth = theme.f / theme.e;
-        float halfSize = panel.F / 2.0f;
-        if ("top".equals(panel.E)) {
-            float topX = panel.C;
-            float topSize = panel.F;
-            return new float[]{topX, -halfSize, topSize, topSize, halfSize, halfSize, halfSize, halfSize, panel.G * 0.6f, 1.0f};
+        float halfSize = size / 2.0f;
+        if ("top".equals(dock)) {
+            float topX = positionX;
+            float topSize = size;
+            return new float[]{topX, -halfSize, topSize, topSize, halfSize, halfSize, halfSize, halfSize, opacity * 0.6f, 1.0f};
         }
-        if (!"left".equals(panel.E) && !"right".equals(panel.E)) {
-            float freeX = panel.C;
-            float freeY = panel.D;
-            float freeSize = panel.F;
-            return new float[]{freeX, freeY, freeSize, freeSize, halfSize, halfSize, halfSize, halfSize, panel.G, 1.0f};
+        if (!"left".equals(dock) && !"right".equals(dock)) {
+            float freeX = positionX;
+            float freeY = positionY;
+            float freeSize = size;
+            return new float[]{freeX, freeY, freeSize, freeSize, halfSize, halfSize, halfSize, halfSize, opacity, 1.0f};
         }
-        boolean leftEdge = "left".equals(panel.E);
-        float top = (panel.D + halfSize) - 32.0f;
+        boolean leftEdge = "left".equals(dock);
+        float top = (positionY + halfSize) - 32.0f;
         float scale = theme.e;
         float marginPx = theme.b * 8.0f;
         float topPx = top * scale;
         float heightPx = 64.0f * scale;
         float leftPx = leftEdge ? 0.0f : theme.f - (scale * 32.0f);
         float rightPx = (32.0f * scale) + leftPx;
-        ArrayList<?> cutouts = panel.J;
-        int size = cutouts.size();
-        for (int i = 0; i < size; i++) {
+        int count = cutouts.size();
+        for (int i = 0; i < count; i++) {
             Rect rect = (Rect) cutouts.get(i);
             if ((leftEdge ? rect.left <= 0 : rect.right >= theme.f)
                     && rect.right >= leftPx

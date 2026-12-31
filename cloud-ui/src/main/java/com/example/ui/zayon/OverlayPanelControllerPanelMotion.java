@@ -114,6 +114,7 @@ final class OverlayPanelControllerPanelMotion {
             controller.l.removeCallbacks(controller.z1);
             controller.l.post(controller.z1);
             controller.g0(true);
+            controller.saveVisualState();
         }
     }
 
@@ -162,6 +163,7 @@ final class OverlayPanelControllerPanelMotion {
         if (controller.z == null || controller.B) {
             return;
         }
+        if (z) controller.host.dismissPanel(controller);
         controller.B = true;
         controller.l.removeCallbacks(controller.z1);
         OverlayPanelView panelView = controller.z;

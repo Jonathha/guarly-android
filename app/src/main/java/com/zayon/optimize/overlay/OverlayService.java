@@ -49,10 +49,66 @@ public class OverlayService extends Service {
     private CloudOverlaySession h;
     private OverlayWindowTracker windows;
     private boolean cleanupFailed;
+    private kotlinx.coroutines.Job visualJob;
+    private java.util.function.BooleanSupplier visualAccess;
+    private boolean dismissed;
+
     public String n;
     public final Handler i = new Handler(Looper.getMainLooper());
     private final OverlayServiceRunnable sessionCheck = new OverlayServiceRunnable(this);
     public final g7 o = new g7(6, this);
+
+    public void panelState(CloudOverlaySession owner, String target, long since, boolean visible, boolean expanded) {
+        if (owner != h || dismissed || visualJob != null || n != null) return;
+        if (visible) VisualRecovery.remember(this, target, expanded, since);
+        else VisualRecovery.forget(this);
+    }
+
+    public void dismissPanel(CloudOverlaySession owner) {
+        if (owner != h) return;
+        dismissed = true;
+        VisualRecovery.forget(this);
+    }
+
+    private void cancelRecovery() {
+        VisualRecovery.forget(this);
+        if (visualJob != null) visualJob.cancel(null);
+        visualJob = null;
+        visualAccess = null;
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (h != null && level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) {
+            h.trimVisualCache();
+        }
+    }
+
+    boolean visualAllowed() {
+        return visualAccess != null && visualAccess.getAsBoolean();
+    }
+
+    void attachVisual(boolean expanded, java.util.function.BooleanSupplier access) {
+        if (visualJob == null || !visualJob.isActive() || h != null || windows != null || !access.getAsBoolean())
+            throw new IllegalStateException("Recuperação visual inativa");
+        visualAccess = access;
+        OverlayWindowTracker current = new OverlayWindowTracker((WindowManager) getSystemService(WINDOW_SERVICE));
+        windows = current;
+        h = createOverlayEntry().visual(this, current, expanded, () -> {
+            if (windows == current) {
+                cancelRecovery();
+                n = "user_off";
+                stopSelf();
+            }
+        });
+        h.start(view -> { if (windows == current) p = true; });
+    }
+
+    void finishVisual() {
+        visualAccess = null;
+        n = "visual_recovery_end";
+        stopSelf();
+    }
 
     // A verified panel admission supplies an opaque host-owned scope for
     // background resolution operations. Old/replaced controllers cannot reuse it.
@@ -230,12 +286,13 @@ public class OverlayService extends Service {
     // The signed start ticket is checked on attach. The current Guarly grant
     // controls the lifetime of an already admitted panel, including renewals.
     public final void a() {
-        if (this.h == null) return;
+        if (this.h == null || visualJob != null) return;
         long remaining = GameSpaceSession.remainingMs();
         if (remaining > 0) {
             sessionCheck.schedule(remaining);
             return;
         }
+        VisualRecovery.forget(this);
         this.n = "session_expired";
         clearGameResolutionAccess();
         try {
@@ -283,6 +340,7 @@ public class OverlayService extends Service {
 
     @Override // android.app.Service
     public final void onDestroy() {
+        cancelRecovery();
         clearGameResolutionAccess();
         String str = this.n != null ? this.n : "service_stopped";
         if (attempt != null) attempt.stopped(this, str);
@@ -311,6 +369,10 @@ public class OverlayService extends Service {
 
     @Override // android.app.Service
     public final int onStartCommand(Intent intent, int i, int i2) {
+        if (intent == null && (visualJob != null || h != null || windows != null)) {
+            return visualJob == null ? START_STICKY : START_NOT_STICKY;
+        }
+        if (intent != null) cancelRecovery();
         if (intent != null && "com.zayon.optimize.overlay.STOP".equals(intent.getAction())) {
             q = false;
             this.n = "game_launch_failed";
@@ -361,9 +423,13 @@ public class OverlayService extends Service {
         } else {
             startForeground(4201, notificationB);
         }
+        if (intent == null) {
+            visualJob = VisualRecovery.begin(this);
+            return START_NOT_STICKY;
+        }
         // Only the independently enabled overlay can start without a Game Space admission.
-        if (intent == null || (attempt == null &&
-                (intent.hasExtra(PanelAttempt.EXTRA) || !OverlayLauncher.INSTANCE.isEnabled(this)))) {
+        if (attempt == null &&
+                (intent.hasExtra(PanelAttempt.EXTRA) || !OverlayLauncher.INSTANCE.isEnabled(this))) {
             q = false;
             this.n = "invalid_attempt";
             com.example.data.logs.AppLogStore.warn("overlay", "OverlayService: tentativa ausente ou desatualizada");
@@ -402,6 +468,7 @@ public class OverlayService extends Service {
         p = false;
         q = false;
         this.n = null;
+        dismissed = false;
         OverlayWindowTracker current = new OverlayWindowTracker((WindowManager) getSystemService(WINDOW_SERVICE));
         this.windows = current;
         CloudOverlayEntry entry = createOverlayEntry();
@@ -415,6 +482,7 @@ public class OverlayService extends Service {
         this.h = entry.create(this, current, stringExtra, reason -> {
             if (this.windows != current) return;
             clearGameResolutionAccess();
+            dismissPanel(h);
             this.n = reason;
             stopSelf();
         }, attempt != null ? attempt.requestedAt : System.currentTimeMillis());
@@ -428,7 +496,7 @@ public class OverlayService extends Service {
             String strA = PrivilegeManager.e(this).a();
             editorPutLong.putString("path", strA == null ? "none" : strA.toLowerCase(Locale.ROOT)).remove("hidden").commit();
         }
-        return 2;
+        return Build.VERSION.SDK_INT >= 30 && stringExtra != null ? START_STICKY : START_NOT_STICKY;
     }
 
     protected CloudOverlayEntry createOverlayEntry() {
@@ -464,6 +532,7 @@ public class OverlayService extends Service {
 
     @Override // android.app.Service
     public final void onTaskRemoved(Intent intent) {
+        cancelRecovery();
         clearGameResolutionAccess();
         this.n = "task_removed";
         stopSelf();

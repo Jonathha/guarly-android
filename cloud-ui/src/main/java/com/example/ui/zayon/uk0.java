@@ -25,6 +25,7 @@ public final class uk0 extends AnimatorListenerAdapter {
         if (!OverlayConfigTransition.owns(dl0Var2.z, this.a, dl0Var2.M)) return;
         dl0Var2.z = null;
         dl0Var2.A = null;
+        dl0Var2.saveVisualState();
         dl0Var2.B = false;
         dl0Var2.g0(false);
         dl0Var2.M(this.a);

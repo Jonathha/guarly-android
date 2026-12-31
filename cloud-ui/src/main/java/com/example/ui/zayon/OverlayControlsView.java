@@ -6,9 +6,16 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.animation.Interpolator;
 
 public final class OverlayControlsView extends View {
-    public final OverlayPanelView h;
+    interface VisualValues {
+        float expansion();
+        boolean editing();
+    }
+    private final VisualValues values;
+    private final Interpolator closeMotion;
+    private final Interpolator pulseMotion;
     public final OverlayTheme i;
     public final Paint j;
     public final Paint k;
@@ -21,8 +28,9 @@ public final class OverlayControlsView extends View {
     public long r;
     public boolean s;
 
-    public OverlayControlsView(OverlayPanelView dm0Var) {
-        super(dm0Var.getContext());
+    OverlayControlsView(OverlayTheme theme, VisualValues values,
+                        Interpolator closeMotion, Interpolator pulseMotion) {
+        super(theme.a);
         this.j = new Paint(1);
         Paint paint = new Paint(1);
         this.k = paint;
@@ -31,25 +39,29 @@ public final class OverlayControlsView extends View {
         this.n = new Path();
         this.q = SystemClock.uptimeMillis();
         this.r = -1L;
-        this.h = dm0Var;
-        this.i = dm0Var.s;
+        this.values = java.util.Objects.requireNonNull(values);
+        this.closeMotion = java.util.Objects.requireNonNull(closeMotion);
+        this.pulseMotion = java.util.Objects.requireNonNull(pulseMotion);
+        this.i = theme;
         paint.setStyle(Paint.Style.STROKE);
     }
 
+    private float scaleX(float value) { return (value * i.c) + i.d; }
+    private float scaleY(float value) { return value * i.c; }
+    boolean editing() { return values.editing(); }
+
     public final boolean a(float f, float f2) {
-        OverlayPanelView dm0Var = this.h;
-        return f >= dm0Var.a(1206.0f) && f <= dm0Var.a(1252.0f) && f2 >= dm0Var.b(14.0f) && f2 <= dm0Var.b(54.0f);
+        return f >= scaleX(1206.0f) && f <= scaleX(1252.0f) && f2 >= scaleY(14.0f) && f2 <= scaleY(54.0f);
     }
 
     public final boolean b(float f, float f2) {
         float fSqrt = ((float) Math.sqrt(2.0d)) * 22.0f * this.i.c;
-        OverlayPanelView dm0Var = this.h;
-        return Math.abs(f2 - dm0Var.b((dm0Var.x * 240.0f) + 266.0f)) + Math.abs(f - dm0Var.a(640.0f)) <= fSqrt;
+        return Math.abs(f2 - scaleY((values.expansion() * 240.0f) + 266.0f)) + Math.abs(f - scaleX(640.0f)) <= fSqrt;
     }
 
     public final void c(boolean z) {
         hd.d(this.p);
-        this.p = hd.t(this.o, z ? 90.0f : 0.0f, 300L, 0L, OverlayPanelView.b0, new OverlayValueCallback(13, this));
+        this.p = hd.t(this.o, z ? 90.0f : 0.0f, 300L, 0L, closeMotion, value -> { o = value; invalidate(); });
     }
 
     @Override // android.view.View
@@ -62,9 +74,8 @@ public final class OverlayControlsView extends View {
         int i = ck0Var.z;
         int i2 = ck0Var.q;
         long jUptimeMillis = SystemClock.uptimeMillis();
-        OverlayPanelView dm0Var = this.h;
-        float fA = dm0Var.a(1229.0f);
-        float fB = dm0Var.b(34.0f);
+        float fA = scaleX(1229.0f);
+        float fB = scaleY(34.0f);
         float f3 = 46.0f * f2;
         float f4 = 40.0f * f2;
         float f5 = f2 * 1.5f;
@@ -86,10 +97,10 @@ public final class OverlayControlsView extends View {
         paint2.setColor(i3);
         OverlayTheme.j(canvas, "close", fA, fB, f2 * 20.0f, paint2, 20.0f);
         canvas.restore();
-        float fA2 = dm0Var.a(640.0f);
-        float fB2 = dm0Var.b((dm0Var.x * 240.0f) + 266.0f);
+        float fA2 = scaleX(640.0f);
+        float fB2 = scaleY((values.expansion() * 240.0f) + 266.0f);
         float f9 = f2 * 22.0f;
-        boolean z2 = dm0Var.w;
+        boolean z2 = values.editing();
         boolean z3 = true;
         Paint paint3 = this.k;
         if (z2) {
@@ -97,7 +108,7 @@ public final class OverlayControlsView extends View {
             f = 45.0f;
             z = false;
         } else {
-            float interpolation = OverlayPanelView.d0.getInterpolation(((jUptimeMillis - this.q) % 1800) / 1800.0f);
+            float interpolation = pulseMotion.getInterpolation(((jUptimeMillis - this.q) % 1800) / 1800.0f);
             float f10 = (interpolation * 0.9f) + 1.0f;
             canvas.save();
             canvas.rotate(45.0f, fA2, fB2);
@@ -116,7 +127,7 @@ public final class OverlayControlsView extends View {
         if (OverlayTheme.g()) {
             canvas.drawRect(fA2 - f9, fB2 - f9, fA2 + f9, fB2 + f9, this.l);
         }
-        int iN = dm0Var.w ? i2 : i;
+        int iN = values.editing() ? i2 : i;
         long j2 = this.r;
         if (j2 >= 0) {
             float f12 = (j - j2) / 250.0f;
@@ -140,8 +151,8 @@ public final class OverlayControlsView extends View {
         float f17 = f5 / 2.0f;
         canvas.drawRect(f13 + f17, f14 + f17, f15 - f17, f16 - f17, paint3);
         canvas.restore();
-        paint2.setColor(dm0Var.w ? ck0Var.y : ck0Var.r);
-        OverlayTheme.i(canvas, dm0Var.w ? "check" : "apps", fA2, fB2, f9, paint2);
+        paint2.setColor(values.editing() ? ck0Var.y : ck0Var.r);
+        OverlayTheme.i(canvas, values.editing() ? "check" : "apps", fA2, fB2, f9, paint2);
         if (z3) {
             postInvalidateOnAnimation();
         } else if (z) {

@@ -41,7 +41,7 @@ final class OverlayPanelSlots {
         }
         hm0Var.invalidate();
         OverlayControlsView yl0Var = panel.J;
-        boolean z3 = yl0Var.h.w;
+        boolean z3 = yl0Var.editing();
         yl0Var.s = !z3;
         yl0Var.r = jUptimeMillis;
         if (!z3) {

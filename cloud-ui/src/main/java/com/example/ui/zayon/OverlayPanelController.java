@@ -13,10 +13,19 @@ public final class OverlayPanelController extends OverlayPanelControllerState im
     private static final java.util.concurrent.atomic.AtomicLong PANEL_GENERATION =
             new java.util.concurrent.atomic.AtomicLong();
     private long panelGeneration;
+    final OverlayService host;
+
+    void saveVisualState() {
+        host.panelState(this, b, d, f && e && !M, z != null);
+    }
+
+    @Override public void trimVisualCache() { OverlayIconBitmapCache.a.clear(); }
+
     private boolean terminalRestoreStarted;
     private boolean nativeTouchCleanupStarted;
     public OverlayPanelController(OverlayService overlayService, WindowManager windows, String str, java.util.function.Consumer<String> stop, long requestedAt) {
         super(overlayService, windows, str, stop, requestedAt);
+        host = overlayService;
     }
 
     private void manualTouchChanged(String state) { OverlayPanelControllerControls.manualTouchChanged(this, state); }
@@ -80,6 +89,7 @@ public final class OverlayPanelController extends OverlayPanelControllerState im
         }
         this.f = z;
         OverlayPanelControllerForeground.Q(this, z);
+        saveVisualState();
     }
     public final void S() { OverlayPanelControllerPanelMotion.S(this); }
     public final void T(Bitmap bitmap) { OverlayPanelControllerCapture.T(this, bitmap); }

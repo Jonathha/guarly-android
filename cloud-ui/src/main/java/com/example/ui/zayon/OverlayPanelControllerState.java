@@ -99,6 +99,12 @@ public abstract class OverlayPanelControllerState {
     final String resolutionSessionOwner = java.util.UUID.randomUUID().toString();
     long foregroundEvidenceGeneration;
 
+    static Context visualContext(OverlayService overlayService) {
+        int iF = fa3.f(overlayService);
+        Context resourceContext = com.example.cloud.ui.CloudResources.wrap(overlayService);
+        return iF != 0 ? new HueShiftContextWrapper(resourceContext, HueShiftContextWrapper.e[iF], HueShiftContextWrapper.f[iF]) : resourceContext;
+    }
+
     OverlayPanelControllerState(OverlayService overlayService, WindowManager windows, String str, java.util.function.Consumer<String> stop, long requestedAt) {
         OverlayPanelController controller = (OverlayPanelController) this;
         this.d = requestedAt;
@@ -144,9 +150,7 @@ public abstract class OverlayPanelControllerState {
         this.w1 = -1;
         this.x1 = -1;
         this.z1 = new OverlayPanelTicker(controller, 4);
-        int iF = fa3.f(overlayService);
-        Context resourceContext = com.example.cloud.ui.CloudResources.wrap(overlayService);
-        Context themedContext = iF != 0 ? new HueShiftContextWrapper(resourceContext, HueShiftContextWrapper.e[iF], HueShiftContextWrapper.f[iF]) : resourceContext;
+        Context themedContext = visualContext(overlayService);
         this.a = themedContext;
         this.b = str;
         this.c = stop;

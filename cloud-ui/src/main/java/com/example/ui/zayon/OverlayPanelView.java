@@ -83,12 +83,19 @@ public final class OverlayPanelView extends FrameLayout {
         this.v = 12;
         setClipChildren(false);
         setClipToPadding(false);
-        this.E = new OverlayHudFrameView(this);
-        this.F = new OverlayFpsGaugeView(this);
+        this.E = new OverlayHudFrameView(s, new OverlayHudFrameView.FrameValues() {
+            @Override public float expansion() { return x; }
+            @Override public int ramPercent() { return A; }
+            @Override public int cpuPercent() { return B; }
+        });
+        this.F = new OverlayFpsGaugeView(s, () -> z);
         this.G = new OverlayFeatureSlotsView(this);
         this.H = new OverlayFeatureCatalogView(this);
         this.I = new OverlaySlidersView(this);
-        this.J = new OverlayControlsView(this);
+        this.J = new OverlayControlsView(s, new OverlayControlsView.VisualValues() {
+            @Override public float expansion() { return x; }
+            @Override public boolean editing() { return w; }
+        }, b0, d0);
         this.K = new OverlayToastView(getContext(), ck0Var);
         this.L = new FrameLayout(ck0Var.a);
         OverlayPanelGeometry.attach(this);
@@ -125,6 +132,6 @@ public final class OverlayPanelView extends FrameLayout {
 
     @Override // android.view.View
     public final boolean onTouchEvent(MotionEvent event) {
-        return OverlayPanelGestures.dispatch(this, event);
+        return t != null && OverlayPanelGestures.dispatch(this, event);
     }
 }

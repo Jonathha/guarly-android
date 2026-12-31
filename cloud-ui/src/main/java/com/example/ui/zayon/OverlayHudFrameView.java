@@ -11,7 +11,13 @@ import java.util.Date;
 import java.util.Locale;
 
 public final class OverlayHudFrameView extends View {
-    public final OverlayPanelView h;
+    /** Read-only drawing values; no controller, effect, service or input dependency. */
+    interface FrameValues {
+        float expansion();
+        int ramPercent();
+        int cpuPercent();
+    }
+    private final FrameValues values;
     public final OverlayTheme i;
     public final Paint j;
     public final Paint k;
@@ -33,8 +39,8 @@ public final class OverlayHudFrameView extends View {
     public static final float[] A = {1160.0f, 103.0f, 1152.0f, 111.0f, 1152.0f, 139.0f, 1160.0f, 147.0f};
     public static final float[] B = {0.0f, 0.4f, 0.7f, 0.9f, 1.0f};
 
-    public OverlayHudFrameView(OverlayPanelView dm0Var) {
-        super(dm0Var.getContext());
+    OverlayHudFrameView(OverlayTheme theme, FrameValues values) {
+        super(theme.a);
         this.j = new Paint(1);
         Paint paint = new Paint(1);
         this.k = paint;
@@ -42,8 +48,8 @@ public final class OverlayHudFrameView extends View {
         this.n = new Path();
         this.o = new SimpleDateFormat("hh:mm a", Locale.US);
         this.s = -1.0f;
-        this.h = dm0Var;
-        this.i = dm0Var.s;
+        this.values = java.util.Objects.requireNonNull(values);
+        this.i = theme;
         Paint.Style style = Paint.Style.STROKE;
         paint.setStyle(style);
         Paint.Join join = Paint.Join.MITER;
@@ -53,6 +59,17 @@ public final class OverlayHudFrameView extends View {
         this.l = paint2;
         paint2.setStyle(style);
         paint2.setStrokeJoin(join);
+    }
+
+    /** Initialize exactly the same visual paints without initializing other panel views. */
+    void refreshFramePaint() {
+        float scale = i.c;
+        p = OverlayTheme.l(i.o, 15.0f, 0.22f, i.r, scale);
+        q = OverlayTheme.l(i.j, 12.0f, 0.16f, i.u, scale);
+        r = OverlayTheme.l(i.p, 17.0f, 0.0f, i.r, scale);
+        l.setMaskFilter(OverlayTheme.f(i.q, scale * 4.0f).getMaskFilter());
+        l.setColor(i.q);
+        s = -1.0f;
     }
 
     public final void a(Canvas canvas, float f, float f2, float f3) {
@@ -150,11 +167,11 @@ public final class OverlayHudFrameView extends View {
     }
 
     public final float f(float f) {
-        return this.h.a(f + 60.0f);
+        return ((f + 60.0f) * this.i.c) + this.i.d;
     }
 
     public final float g(float f) {
-        return this.h.b(f + 10.0f);
+        return (f + 10.0f) * this.i.c;
     }
 
     @Override // android.view.View
@@ -165,8 +182,7 @@ public final class OverlayHudFrameView extends View {
         OverlayTheme ck0Var = this.i;
         float f = ck0Var.c;
         int i = ck0Var.q;
-        OverlayPanelView dm0Var = this.h;
-        float f2 = dm0Var.x * 240.0f;
+        float f2 = values.expansion() * 240.0f;
         float f3 = this.s;
         Paint paint = this.j;
         if (f3 != f2) {
@@ -203,7 +219,7 @@ public final class OverlayHudFrameView extends View {
         Paint paint4 = this.p;
         OverlayTheme.d(canvas, paint4, str, (f4 * 17.0f) + f7, OverlayTheme.c(paint4, true, fG));
         a(canvas, (f7 + fMeasureText) - f8, fK, f5);
-        b(canvas, 483.0f, "RAM", dm0Var.A);
-        b(canvas, 595.0f, "CPU", dm0Var.B);
+        b(canvas, 483.0f, "RAM", values.ramPercent());
+        b(canvas, 595.0f, "CPU", values.cpuPercent());
     }
 }

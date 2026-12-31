@@ -80,8 +80,10 @@ final class OverlayPanelControllerDisplayGeometry {
     }
 
     static int q(OverlayPanelController controller) {
-        Context context = controller.a;
-        float f = controller.L;
+        return brightness(controller.a, controller.L);
+    }
+
+    static int brightness(Context context, float f) {
         if (f >= 0.0f) {
             return Math.round(f * 100.0f);
         }
@@ -148,6 +150,10 @@ final class OverlayPanelControllerDisplayGeometry {
             safeInsetLeft = displayCutout.getSafeInsetLeft();
             safeInsetRight = displayCutout.getSafeInsetRight();
         }
+        scalePanel(theme, safeInsetLeft, safeInsetRight);
+    }
+
+    static void scalePanel(OverlayTheme theme, int safeInsetLeft, int safeInsetRight) {
         theme.h = safeInsetLeft;
         theme.i = safeInsetRight;
         float fMax = Math.max(0.0f, ((Math.max(safeInsetLeft, safeInsetRight) > 0 ? (theme.b * 8.0f) + Math.max(safeInsetLeft, safeInsetRight) : 0.0f) - ((theme.f / 1280.0f) * 28.0f)) / 0.95625f);

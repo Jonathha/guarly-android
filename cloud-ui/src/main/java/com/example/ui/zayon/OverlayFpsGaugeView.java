@@ -5,6 +5,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.os.SystemClock;
 import android.view.View;
 
@@ -16,7 +18,7 @@ public final class OverlayFpsGaugeView extends View {
     public final Paint E;
     public final Path F;
     public final RectF G;
-    public final OverlayPanelView h;
+    private final java.util.function.IntSupplier fps;
     public final OverlayTheme i;
     public final Paint j;
     public final Paint k;
@@ -38,8 +40,8 @@ public final class OverlayFpsGaugeView extends View {
     private final String fpsStableLabel;
     private final String fpsLowLabel;
 
-    public OverlayFpsGaugeView(OverlayPanelView dm0Var) {
-        super(dm0Var.getContext());
+    OverlayFpsGaugeView(OverlayTheme theme, java.util.function.IntSupplier fps) {
+        super(theme.a);
         this.fpsStableLabel = getResources().getString(com.example.guarly.cloud.resources.R.string.tp_fps_status_stable);
         this.fpsLowLabel = getResources().getString(com.example.guarly.cloud.resources.R.string.tp_fps_status_low);
         Paint paint = new Paint(1);
@@ -57,8 +59,8 @@ public final class OverlayFpsGaugeView extends View {
         this.E = new Paint(2);
         this.F = new Path();
         this.G = new RectF();
-        this.h = dm0Var;
-        this.i = dm0Var.s;
+        this.fps = java.util.Objects.requireNonNull(fps);
+        this.i = theme;
         Paint.Style style = Paint.Style.STROKE;
         paint.setStyle(style);
         Paint.Cap cap = Paint.Cap.BUTT;
@@ -66,6 +68,28 @@ public final class OverlayFpsGaugeView extends View {
         paint2.setStyle(style);
         paint2.setStrokeCap(cap);
         paint3.setStyle(style);
+    }
+
+    private float scaleX(float value) { return (value * i.c) + i.d; }
+    private float scaleY(float value) { return value * i.c; }
+
+    void refreshGaugePaint() {
+        float scale = i.c;
+        s = OverlayTheme.l(i.j, 11.0f, 0.3f, i.u, scale);
+        t = OverlayTheme.l(i.p, 42.0f, 0.0f, i.t, scale);
+        u = OverlayTheme.l(i.n, 10.0f, 0.18f, i.v, scale);
+        q.set(t);
+        q.setMaskFilter(OverlayTheme.f(0, 18.0f * scale).getMaskFilter());
+        q.setColor(OverlayTheme.a(i.q, 0.6f));
+        k.setMaskFilter(OverlayTheme.f(0, 6.0f * scale).getMaskFilter());
+        m.setMaskFilter(OverlayTheme.f(0, scale * 12.0f).getMaskFilter());
+        n.setMaskFilter(OverlayTheme.f(0, scale * 4.0f).getMaskFilter());
+        n.setColor(i.t);
+        o.setShader(new RadialGradient(scaleX(640.0f), scaleY(127.0f), (float) (Math.sqrt(2.0d) * ((double) (scale * 45.0f))), new int[]{i.i0, 16777215 & i.i0}, new float[]{0.0f, 0.7f}, Shader.TileMode.CLAMP));
+        y = null;
+        x = null;
+        D = null;
+        invalidate();
     }
 
     @Override // android.view.View
@@ -78,15 +102,14 @@ public final class OverlayFpsGaugeView extends View {
         }
         OverlayTheme ck0Var = this.i;
         float f = ck0Var.c;
-        OverlayPanelView dm0Var = this.h;
-        float fA = dm0Var.a(640.0f);
-        float fB = dm0Var.b(127.0f);
+        float fA = scaleX(640.0f);
+        float fB = scaleY(127.0f);
         float f2 = 65.0f * f;
         long jUptimeMillis = SystemClock.uptimeMillis();
         long j = this.w;
         float fMin = j == 0 ? 16.667f : Math.min(64.0f, jUptimeMillis - j);
         this.w = jUptimeMillis;
-        int i = dm0Var.z;
+        int i = fps.getAsInt();
         float fMin2 = i < 0 ? 0.0f : (Math.min(i, 64) * 270.0f) / 64.0f;
         float fPow = 1.0f - ((float) Math.pow(0.9399999976158142d, fMin / 16.667f));
         if (Math.abs(fMin2 - this.v) > 0.5f) {
@@ -97,7 +120,7 @@ public final class OverlayFpsGaugeView extends View {
             this.v = fMin2;
             this.w = 0L;
         }
-        int i2 = dm0Var.z;
+        int i2 = fps.getAsInt();
         int i3 = (i2 < 0 || i2 >= 58) ? ck0Var.q : i2 >= 50 ? ck0Var.J : ck0Var.F;
         int i4 = (i2 < 0 || i2 >= 58) ? ck0Var.r0 : ck0Var.K;
         float f4 = 0.89f * f2;
@@ -220,13 +243,13 @@ public final class OverlayFpsGaugeView extends View {
         paint7.setStrokeWidth(f);
         paint7.setColor(ck0Var.n0);
         canvas.drawCircle(fA, fB, f14 - (f / 2.0f), paint7);
-        int i9 = dm0Var.z;
+        int i9 = fps.getAsInt();
         String strValueOf = i9 < 0 ? "—" : String.valueOf(i9);
-        int i10 = dm0Var.z;
+        int i10 = fps.getAsInt();
         String str = i10 >= 0 ? i10 >= 58 ? this.fpsStableLabel : this.fpsLowLabel : "—";
         Paint paint8 = this.s;
-        OverlayTheme.d(canvas, paint8, "FPS", fA - (paint8.measureText("FPS") / 2.0f), dm0Var.b(102.512f));
-        float fB2 = dm0Var.b(140.07999f);
+        OverlayTheme.d(canvas, paint8, "FPS", fA - (paint8.measureText("FPS") / 2.0f), scaleY(102.512f));
+        float fB2 = scaleY(140.07999f);
         if (OverlayTheme.g()) {
             Bitmap bitmap = this.y;
             Paint paint9 = this.q;
@@ -250,7 +273,7 @@ public final class OverlayFpsGaugeView extends View {
         Paint paint11 = this.t;
         OverlayTheme.d(canvas, paint11, strValueOf, fA - (paint11.measureText(strValueOf) / 2.0f), fB2);
         Paint paint12 = this.u;
-        OverlayTheme.d(canvas, paint12, str, fA - (paint12.measureText(str) / 2.0f), dm0Var.b(159.04999f));
+        OverlayTheme.d(canvas, paint12, str, fA - (paint12.measureText(str) / 2.0f), scaleY(159.04999f));
     }
 
     @Override // android.view.View

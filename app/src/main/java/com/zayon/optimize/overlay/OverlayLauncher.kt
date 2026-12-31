@@ -37,6 +37,7 @@ object OverlayLauncher {
     }
 
     fun stop(context: Context) {
+        VisualRecovery.forget(context)
         context.stopService(Intent(context, OverlayService::class.java))
     }
 }

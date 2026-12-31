@@ -38,6 +38,7 @@ final class OverlayPanelControllerIntro {
                 OverlayPanelController.R(controller.x, true);
                 controller.d(controller.d0());
             }
+            controller.saveVisualState();
             t00 t00Var = controller.h0;
             if (t00Var != null && !t00Var.k) {
                 t00Var.k = true;

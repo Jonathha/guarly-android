@@ -8,6 +8,10 @@ import android.view.WindowManager;
 import java.util.function.Consumer;
 
 public final class RealCloudOverlayEntry implements CloudOverlayEntry {
+    @Override public CloudOverlaySession visual(OverlayService service, WindowManager windows, boolean expanded, Runnable stop) {
+        return new com.example.ui.zayon.VisualOverlaySession(service, windows, expanded, stop);
+    }
+
     @Override public CloudOverlaySession create(OverlayService service, WindowManager windows, String packageName, Consumer<String> stop, long requestedAt) {
         return new OverlayPanelController(service, windows, packageName, stop, requestedAt);
     }
