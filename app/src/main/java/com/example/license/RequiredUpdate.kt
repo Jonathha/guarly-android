@@ -1,5 +1,7 @@
 package com.example.license
 
+import com.example.data.net.BoundedJsonResponse
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -187,7 +189,7 @@ internal data class RequiredUpdate(val source: String, val code: Int, val size: 
             if (BuildConfig.DEBUG) return null
             val source = LicenseClient.apkSha256(context)
             val data = try {
-                request(source, null) { JSONObject(it.bufferedReader().readText()) }
+                request(source, null) { JSONObject(BoundedJsonResponse.read(it, BoundedJsonResponse.SMALL_BYTES)) }
             } catch (failure: UpdatePolicyHttpFailure) {
                 throw failure
             } catch (failure: javax.net.ssl.SSLException) {

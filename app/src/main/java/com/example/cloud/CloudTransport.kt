@@ -1,5 +1,8 @@
 package com.example.cloud
 
+import com.example.data.net.BoundedJsonResponse
+import com.example.data.net.JsonResponseTooLarge
+
 import android.os.SystemClock
 import com.example.BuildConfig
 import org.json.JSONObject
@@ -119,7 +122,12 @@ internal object CloudTransport {
             CloudRequestProof.apply(connection, "GET", path, grant, timeSeconds = offer.proofTime(), signer = signer)
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val body = try {
+                BoundedJsonResponse.read(stream, if (status in 200..299) BoundedJsonResponse.NORMAL_BYTES else BoundedJsonResponse.SMALL_BYTES)
+            } catch (_: JsonResponseTooLarge) {
+                if (status !in 200..299) throw CloudHttpError(status, "")
+                throw CloudIntegrityError()
+            }
             // Temporary proxy/server errors may contain HTML or no body. Keep
             // their HTTP status so the transfer can resume without a manual tap.
             val json = runCatching { JSONObject(body) }.getOrNull()
@@ -167,7 +175,10 @@ internal object CloudTransport {
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             // Preserve transport failures on success and HTTP status on denial.
             val response = try {
-                stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                BoundedJsonResponse.read(stream, BoundedJsonResponse.SMALL_BYTES)
+            } catch (_: JsonResponseTooLarge) {
+                if (status !in 200..299) throw CloudHttpError(status, "")
+                throw CloudIntegrityError()
             } catch (failure: java.io.IOException) {
                 if (status !in 200..299) throw CloudHttpError(status, "")
                 throw failure
@@ -222,9 +233,7 @@ internal object CloudTransport {
             if (!validSession()) throw CloudStaleSession()
             val status = connection.responseCode
             if (status != 200 && status != 206) {
-                val code = runCatching { connection.errorStream?.bufferedReader()?.use { reader ->
-                    JSONObject(reader.readText()).optString("code")
-                } }.getOrNull().orEmpty()
+                val code = runCatching { JSONObject(BoundedJsonResponse.read(connection.errorStream, BoundedJsonResponse.SMALL_BYTES)).optString("code") }.getOrNull().orEmpty()
                 if (status == 416 && partial.exists() && !partial.delete()) throw CloudStorageUnavailable()
                 throw CloudHttpError(status, code)
             }

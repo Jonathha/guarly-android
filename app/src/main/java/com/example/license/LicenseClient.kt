@@ -1,5 +1,7 @@
 package com.example.license
 
+import com.example.data.net.BoundedJsonResponse
+
 import android.content.Context
 import android.os.SystemClock
 import android.util.Base64
@@ -518,7 +520,7 @@ object LicenseClient {
             if (SessionPolicy.temporary(status)) return LOOKUP_SERVER_ERROR_MESSAGE
             if (status == 404) return "Worker desatualizado: falta o endpoint de conferência da assinatura Ed25519. Atualize o Worker antes de ativar a licença."
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val responseText = BoundedJsonResponse.read(stream, BoundedJsonResponse.SMALL_BYTES)
             if (status !in 200..299) {
                 return LOOKUP_UNEXPECTED_MESSAGE
             }
@@ -684,7 +686,7 @@ object LicenseClient {
             val status = connection.responseCode
             onStatus?.invoke(status)
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val text = BoundedJsonResponse.read(stream, if (status in 200..299) BoundedJsonResponse.NORMAL_BYTES else BoundedJsonResponse.SMALL_BYTES)
             return JSONObject(text)
         } finally {
             connection.disconnect()

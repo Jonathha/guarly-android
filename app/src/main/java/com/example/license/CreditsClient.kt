@@ -1,5 +1,7 @@
 package com.example.license
 
+import com.example.data.net.BoundedJsonResponse
+
 import android.content.Context
 import android.util.Base64
 import com.example.BuildConfig
@@ -746,7 +748,7 @@ object CreditsClient {
             connection.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val text = BoundedJsonResponse.read(stream, if (status in 200..299) BoundedJsonResponse.NORMAL_BYTES else BoundedJsonResponse.SMALL_BYTES)
             status to runCatching { JSONObject(text) }.getOrDefault(JSONObject())
         } finally {
             connection.disconnect()
