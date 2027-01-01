@@ -60,6 +60,28 @@ jobs:
           FF_BUILD_CALLBACK_SECRET: ${{ secrets.FF_BUILD_CALLBACK_SECRET }}
         run: python3 tools/ci/stage-release-apk.py running
 
+      - name: Validate cloud encryption configuration before build
+        env:
+          FF_CLOUD_ENCRYPTION_KEY: ${{ secrets.FF_CLOUD_ENCRYPTION_KEY }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import binascii
+          import os
+          import sys
+
+          encoded = os.environ.get("FF_CLOUD_ENCRYPTION_KEY", "")
+          try:
+              decoded = base64.b64decode(encoded, validate=True)
+              valid = len(decoded) == 32 and base64.b64encode(decoded).decode("ascii") == encoded
+          except (ValueError, binascii.Error):
+              valid = False
+
+          if not valid:
+              print("::error::A configuração da Nuvem está incompleta para o formato atual (FF_CLOUD_ENCRYPTION_KEY ausente ou inválida). A compilação foi interrompida antes de gerar o APK.")
+              sys.exit(1)
+          PY
+
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
