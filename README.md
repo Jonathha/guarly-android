@@ -1,15 +1,15 @@
 <div align="center">
 
-# ◆ Guarly
+# Guarly
 
 **Android · Biblioteca de jogos · Game Space · Game Lab**
 
 Uma interface organizada para gerenciar jogos, acompanhar informações do aparelho e utilizar os recursos do aplicativo com uma KEY válida.
 
-![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
-![Java](https://img.shields.io/badge/Java-ED8B00?style=flat-square)
-![Gradle](https://img.shields.io/badge/Gradle-9.3.1-02303A?style=flat-square&logo=gradle&logoColor=white)
+![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=flat&logo=kotlin&logoColor=white)
+![Java](https://img.shields.io/badge/Java-ED8B00?style=flat)
+![Gradle](https://img.shields.io/badge/Gradle-9.3.1-02303A?style=flat&logo=gradle&logoColor=white)
 
 [Visão geral](#visão-geral) · [Arquitetura](#arquitetura) · [Mapa do código](#mapa-do-código) · [Desenvolvimento](#desenvolvimento)
 
@@ -21,11 +21,11 @@ Uma interface organizada para gerenciar jogos, acompanhar informações do apare
 
 | Área | O que o usuário encontra |
 | :--- | :--- |
-| 🏠 **Home** | Biblioteca de jogos, atalhos e informações da conta |
-| 🎮 **Game Space** | Interface dedicada à sessão de jogo e seus controles |
-| 📊 **Game Lab** | Informações do dispositivo e diagnósticos locais |
-| 👤 **Perfil** | Conta, plano, créditos e identidade visual |
-| ⚙️ **Ajustes** | Preferências, informações e diagnóstico do aplicativo |
+| <img src="docs/assets/icons/home.svg" width="24" height="24" alt="" align="middle"> &nbsp; **Home** | Biblioteca de jogos, atalhos e informações da conta |
+| <img src="docs/assets/icons/game.svg" width="24" height="24" alt="" align="middle"> &nbsp; **Game Space** | Interface dedicada à sessão de jogo e seus controles |
+| <img src="docs/assets/icons/lab.svg" width="24" height="24" alt="" align="middle"> &nbsp; **Game Lab** | Informações do dispositivo e diagnósticos locais |
+| <img src="docs/assets/icons/profile.svg" width="24" height="24" alt="" align="middle"> &nbsp; **Perfil** | Conta, plano, créditos e identidade visual |
+| <img src="docs/assets/icons/settings.svg" width="24" height="24" alt="" align="middle"> &nbsp; **Ajustes** | Preferências, informações e diagnóstico do aplicativo |
 
 O Guarly utiliza componentes instalados no Android e módulos atualizáveis. O painel administrativo é mantido em um projeto separado, com acesso restrito.
 
