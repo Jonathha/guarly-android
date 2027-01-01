@@ -30,7 +30,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun GameLabScreen(onContentViewReady: ((View) -> Unit)? = null, onLaunch: (Intent) -> Unit) {
+fun GameLabScreen(
+    resources: (Context) -> Context,
+    onContentViewReady: ((View) -> Unit)? = null,
+    onLaunch: (Intent) -> Unit
+) {
     val launch by rememberUpdatedState(onLaunch)
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val context = LocalContext.current.applicationContext
@@ -45,7 +49,7 @@ fun GameLabScreen(onContentViewReady: ((View) -> Unit)? = null, onLaunch: (Inten
     AndroidView(
         modifier = Modifier.fillMaxSize().safeDrawingPadding(),
         factory = { hostContext ->
-                val context = com.example.cloud.ui.CloudResources.wrap(hostContext)
+                val context = resources(hostContext)
             LayoutInflater.from(context).inflate(R.layout.activity_ff_game_lab, null).also { root ->
                 GameLab.bind(root) { launch(it) }
                 onContentViewReady?.invoke(root)
@@ -133,9 +137,9 @@ private object GameLab {
             setProgress(completed, true)
         }
         @Suppress("DEPRECATION")
-        val mode = display?.mode ?: return@with
-        setSpec(R.id.gl_spec_hz, R.string.gl_spec_refresh, "${mode.refreshRate.roundToInt()} Hz")
-        setSpec(R.id.gl_spec_res, R.string.gl_spec_res, "${mode.physicalWidth} × ${mode.physicalHeight}")
+        val mode = display?.mode
+        setSpec(R.id.gl_spec_hz, R.string.gl_spec_refresh, mode?.let { "${it.refreshRate.roundToInt()} Hz" })
+        setSpec(R.id.gl_spec_res, R.string.gl_spec_res, mode?.let { "${it.physicalWidth} × ${it.physicalHeight}" })
         setSpec(R.id.gl_spec_samp, R.string.gl_spec_sampling, native.getString("samp_v", null))
         setSpec(R.id.gl_spec_fingers, R.string.gl_spec_fingers, native.getInt("multi_n", 0).takeIf { it > 0 }?.toString())
     }

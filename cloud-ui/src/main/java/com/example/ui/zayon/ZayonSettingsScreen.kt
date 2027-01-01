@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.LocaleManager
 import android.app.UiModeManager
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
@@ -12,6 +13,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.LocaleList
+import android.os.PersistableBundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -42,7 +44,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import com.example.cloud.features.cloudColorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -94,7 +95,13 @@ private val settingsPages = mapOf(
 )
 
 @Composable
-fun ZayonSettingsScreen(activity: Activity, onContentViewReady: ((View) -> Unit)? = null, onClose: () -> Unit) {
+fun ZayonSettingsScreen(
+    activity: Activity,
+    wrapResources: (Context) -> Context,
+    scrim: androidx.compose.ui.graphics.Color,
+    onContentViewReady: ((View) -> Unit)? = null,
+    onClose: () -> Unit
+) {
     var page by rememberSaveable { mutableStateOf(0) }
     val activePage = if (page in settingsPages) page else 0
     LaunchedEffect(page) { if (page != activePage) page = activePage }
@@ -132,7 +139,7 @@ fun ZayonSettingsScreen(activity: Activity, onContentViewReady: ((View) -> Unit)
             }
         }
         BoxWithConstraints(
-            Modifier.fillMaxSize().background(cloudColorResource(R.color.zy_scrim)),
+            Modifier.fillMaxSize().background(scrim),
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.fillMaxSize().clickable(onClickLabel = closeDescription, onClick = dismiss))
@@ -143,7 +150,7 @@ fun ZayonSettingsScreen(activity: Activity, onContentViewReady: ((View) -> Unit)
                 .padding(horizontal = 16.dp, vertical = 16.dp)
                 .widthIn(max = 560.dp).fillMaxWidth()
                 .heightIn(max = maxHeight), factory = { hostContext ->
-                val context = com.example.cloud.ui.CloudResources.wrap(hostContext)
+                val context = wrapResources(hostContext)
                 ScrollView(context).apply {
                     isFillViewport = false
                     isVerticalScrollBarEnabled = false
@@ -237,7 +244,13 @@ fun ZayonSettingsScreen(activity: Activity, onContentViewReady: ((View) -> Unit)
                                     if (clipboard == null) {
                                         failedMsg
                                     } else {
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Guarly Logs", payload.text))
+                                        val clip = ClipData.newPlainText("Guarly Logs", payload.text)
+                                        if (Build.VERSION.SDK_INT >= 33) {
+                                            clip.description.extras = PersistableBundle().apply {
+                                                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                            }
+                                        }
+                                        clipboard.setPrimaryClip(clip)
                                         if (payload.truncated) truncatedMsg else copiedMsg
                                     }
                                 }

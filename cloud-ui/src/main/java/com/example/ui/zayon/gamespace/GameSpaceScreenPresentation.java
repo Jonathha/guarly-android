@@ -1,7 +1,10 @@
 package com.example.ui.zayon.gamespace;
 
+import android.content.Context;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.TextView;
+import java.util.function.IntFunction;
 import com.example.ui.zayon.AnimInterpolators;
 import com.example.ui.zayon.BoxShadow;
 import com.example.ui.zayon.ZyBox;
@@ -9,51 +12,53 @@ import com.example.ui.zayon.ZyBox;
 final class GameSpaceScreenPresentation {
     private GameSpaceScreenPresentation() {}
 
-    static void textureBadge(CloudGameSpaceScreen screen, boolean z) {
+    static void textureBadge(Context colors, ZyBox badge, ImageView icon, TextView label,
+                             float density, boolean highlighted, boolean z) {
         int i;
-        int color = screen.getColor(z ? com.example.guarly.cloud.resources.R.color.zy_accent : com.example.guarly.cloud.resources.R.color.zy_text_soft);
-        screen.A0.setBg(screen.getColor(z ? com.example.guarly.cloud.resources.R.color.zy_accent_14 : com.example.guarly.cloud.resources.R.color.zy_white_06));
-        ZyBox zyBox = screen.A0;
-        if (screen.G0) {
+        int color = colors.getColor(z ? com.example.guarly.cloud.resources.R.color.zy_accent : com.example.guarly.cloud.resources.R.color.zy_text_soft);
+        badge.setBg(colors.getColor(z ? com.example.guarly.cloud.resources.R.color.zy_accent_14 : com.example.guarly.cloud.resources.R.color.zy_white_06));
+        ZyBox zyBox = badge;
+        if (highlighted) {
             i = com.example.guarly.cloud.resources.R.color.zy_tx_ring;
         } else {
             i = z ? com.example.guarly.cloud.resources.R.color.zy_accent_60 : com.example.guarly.cloud.resources.R.color.zy_white_14;
         }
-        zyBox.setBorderColor(screen.getColor(i));
-        screen.B0.setColorFilter(color);
-        screen.C0.setTextColor(color);
-        if (screen.G0) {
-            screen.A0.setShadowsB(new BoxShadow(0.0f, 0.0f, screen.G * 4.0f, screen.getColor(com.example.guarly.cloud.resources.R.color.zy_accent_18)), new BoxShadow(0.0f, screen.G * 18.0f, 0.0f, screen.getColor(com.example.guarly.cloud.resources.R.color.zy_glow_35)));
+        zyBox.setBorderColor(colors.getColor(i));
+        icon.setColorFilter(color);
+        label.setTextColor(color);
+        if (highlighted) {
+            badge.setShadowsB(new BoxShadow(0.0f, 0.0f, density * 4.0f, colors.getColor(com.example.guarly.cloud.resources.R.color.zy_accent_18)), new BoxShadow(0.0f, density * 18.0f, 0.0f, colors.getColor(com.example.guarly.cloud.resources.R.color.zy_glow_35)));
         } else if (z) {
-            screen.A0.setShadowsB(new BoxShadow(0.0f, screen.G * 16.0f, 0.0f, screen.getColor(com.example.guarly.cloud.resources.R.color.zy_glow_25)));
+            badge.setShadowsB(new BoxShadow(0.0f, density * 16.0f, 0.0f, colors.getColor(com.example.guarly.cloud.resources.R.color.zy_glow_25)));
         }
-        screen.A0.setShadowMix((screen.G0 || z) ? 1.0f : 0.0f);
+        badge.setShadowMix((highlighted || z) ? 1.0f : 0.0f);
     }
 
-    static void title(CloudGameSpaceScreen screen) {
-        screen.P.setText(screen.S);
-        if (screen.T >= 0) {
-            int iMax = Math.max(screen.P.getPaddingRight() + screen.P.getPaddingLeft() + Math.round(screen.P.getPaint().measureText("MMM…")), screen.T);
-            if (screen.P.getMaxWidth() != iMax) {
-                screen.P.setMaxWidth(iMax);
+    static void title(TextView label, String title, int width) {
+        label.setText(title);
+        if (width >= 0) {
+            int iMax = Math.max(label.getPaddingRight() + label.getPaddingLeft() + Math.round(label.getPaint().measureText("MMM…")), width);
+            if (label.getMaxWidth() != iMax) {
+                label.setMaxWidth(iMax);
             }
         }
-        int i = screen.S.isEmpty() ? 8 : 0;
-        if (screen.P.getVisibility() != i) {
-            screen.P.setVisibility(i);
+        int i = title.isEmpty() ? 8 : 0;
+        if (label.getVisibility() != i) {
+            label.setVisibility(i);
         }
     }
 
-    static void selectTab(CloudGameSpaceScreen screen, int selectedTab) {
-        int accent=screen.getColor(com.example.guarly.cloud.resources.R.color.zy_accent);
-        int dim=screen.getColor(com.example.guarly.cloud.resources.R.color.zy_text_dim);
-        int surface=screen.getColor(com.example.guarly.cloud.resources.R.color.zy_accent_16);
-        for(int tab=0;tab<CloudGameSpaceScreen.W0.length;tab++){
+    static void selectTab(Context colors, IntFunction<View> findView, int[] buttons,
+                          int[] icons, int[] indicators, View[] pages, int selectedTab) {
+        int accent=colors.getColor(com.example.guarly.cloud.resources.R.color.zy_accent);
+        int dim=colors.getColor(com.example.guarly.cloud.resources.R.color.zy_text_dim);
+        int surface=colors.getColor(com.example.guarly.cloud.resources.R.color.zy_accent_16);
+        for(int tab=0;tab<buttons.length;tab++){
             boolean selected=tab==selectedTab;
-            ((ZyBox)screen.findViewById(CloudGameSpaceScreen.W0[tab])).setBg(selected?surface:0);
-            ((ImageView)screen.findViewById(CloudGameSpaceScreen.X0[tab])).setColorFilter(selected?accent:dim);
-            screen.findViewById(CloudGameSpaceScreen.Y0[tab]).setVisibility(selected?View.VISIBLE:View.GONE);
-            View page=screen.L0[tab];
+            ((ZyBox)findView.apply(buttons[tab])).setBg(selected?surface:0);
+            ((ImageView)findView.apply(icons[tab])).setColorFilter(selected?accent:dim);
+            findView.apply(indicators[tab]).setVisibility(selected?View.VISIBLE:View.GONE);
+            View page=pages[tab];
             page.animate().cancel();
             if(selected){
                 if(page.getVisibility()!=View.VISIBLE)page.setAlpha(0f);
@@ -65,13 +70,13 @@ final class GameSpaceScreenPresentation {
         }
     }
 
-    static void thermal(CloudGameSpaceScreen screen, float[] values) {
-        screen.n0.setText(Float.isNaN(values[0])?"–":String.format(java.util.Locale.US,"%.1f°C",values[0]));
-        screen.q0.setText(Float.isNaN(values[1])?"–":Math.round(values[1])+"%");
+    static void thermal(TextView temperature, TextView battery, float[] values) {
+        temperature.setText(Float.isNaN(values[0])?"–":String.format(java.util.Locale.US,"%.1f°C",values[0]));
+        battery.setText(Float.isNaN(values[1])?"–":Math.round(values[1])+"%");
     }
 
-    static void cpu(CloudGameSpaceScreen screen, float[] values, int score) {
-        screen.o0.setText(values!=null?String.format(java.util.Locale.US,"%.2f GHz",values[0]):"–");
-        screen.r0.setText(score+"%");
+    static void cpu(TextView frequency, TextView performance, float[] values, int score) {
+        frequency.setText(values!=null?String.format(java.util.Locale.US,"%.2f GHz",values[0]):"–");
+        performance.setText(score+"%");
     }
 }

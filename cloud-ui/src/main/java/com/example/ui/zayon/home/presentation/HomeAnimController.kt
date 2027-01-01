@@ -15,7 +15,8 @@ internal class HomeAnimController {
         root: View,
         account: HomeAccount?,
         library: HomeLibrary?,
-        requestOpen: (PendingOpen) -> Unit,
+        onHeroClick: (String) -> Unit,
+        onRowClick: (String) -> Unit,
         planClock: Long,
         refreshCredits: () -> Unit
     ) {
@@ -27,12 +28,15 @@ internal class HomeAnimController {
         if (accountChanged || planClock != lastPlanClock) {
             // The clock triggers a rebind, but a new wallet can arrive before
             // the coroutine updates its value. Use current wall time.
-            bindHomeTokens(root.context, root, account?.credits,
+            bindHomeTokens(root.context, root, account?.wallet,
                 nowMillis = System.currentTimeMillis(), onRefreshCredits = refreshCredits)
             lastPlanClock = planClock
         }
-        if (library != null && library !== lastLibrary) {
-            bindLibrary(root, library, this, requestOpen)
+        if (library !== lastLibrary) {
+            if (library == null) {
+                clearUnknownLibrary(root)
+                onHeroCleared()
+            } else bindLibrary(root, library, this, onHeroClick, onRowClick)
             lastLibrary = library
         }
     }

@@ -9,22 +9,40 @@ import com.example.guarly.cloud.resources.R
 import com.example.ui.zayon.home.HeroCardView
 
 internal fun bindAccount(root: View, account: HomeAccount) {
-    val accountId = account.credits?.accountId
-    val idLabel = if (accountId != null) "ID da conta" else "ID do aparelho"
+    val idLabel = if (account.wallet?.hasAccount == true) "ID da conta" else "ID do aparelho"
     root.findViewById<TextView>(R.id.home_player_id)?.apply {
         text = account.displayId
         contentDescription = "$idLabel: $text"
         ((parent as? LinearLayout)?.getChildAt(0) as? TextView)?.text =
-            account.credits?.displayName ?: idLabel.uppercase()
+            account.wallet?.displayName ?: idLabel.uppercase()
     }
 
+}
+
+/** Returning to an unknown state must not leave rows or clicks from the previous snapshot. */
+internal fun clearUnknownLibrary(root: View) {
+    root.findViewById<TextView>(R.id.home_lib_count)?.apply {
+        text = "—"
+        visibility = View.VISIBLE
+    }
+    root.findViewById<View>(R.id.home_empty)?.visibility = View.GONE
+    root.findViewById<HeroCardView>(R.id.home_hero)?.apply {
+        h()
+        k0?.b(null, 0)
+        visibility = View.GONE
+    }
+    root.findViewById<View>(R.id.hero_main)?.setOnClickListener(null)
+    root.findViewById<View>(R.id.home_rest_label)?.visibility = View.GONE
+    root.findViewById<View>(R.id.home_rest_card)?.visibility = View.GONE
+    root.findViewById<LinearLayout>(R.id.home_rest_list)?.removeAllViews()
 }
 
 internal fun bindLibrary(
     root: View,
     library: HomeLibrary,
     homeController: HomeAnimController,
-    requestOpen: (PendingOpen) -> Unit
+    onHeroClick: (String) -> Unit,
+    onRowClick: (String) -> Unit
 ) {
     val context = root.context
     val libraryRows = library.rows
@@ -43,7 +61,7 @@ internal fun bindLibrary(
         heroView.g(heroRow.label, heroRow.playtimeText, heroRow.icon, accent)
         homeController.onHeroBound(heroView, heroRow.packageName)
         root.findViewById<View>(R.id.hero_main)?.setOnClickListener {
-            requestOpen(PendingOpen.Game(heroRow.packageName))
+            onHeroClick(heroRow.packageName)
         }
     } else {
         heroView?.h()
@@ -73,7 +91,7 @@ internal fun bindLibrary(
             item.findViewById<TextView>(R.id.row_name).text = row.label
             item.findViewById<TextView>(R.id.row_time).text = row.playtimeText
             item.findViewById<GameIconView>(R.id.row_icon).b(row.icon, context.getColor(R.color.zy_game_default))
-            item.setOnClickListener { requestOpen(PendingOpen.Highlight(row.packageName)) }
+            item.setOnClickListener { onRowClick(row.packageName) }
         }
     }
 }

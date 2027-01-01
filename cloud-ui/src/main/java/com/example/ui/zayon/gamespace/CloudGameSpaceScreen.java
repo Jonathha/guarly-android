@@ -261,7 +261,7 @@ public class CloudGameSpaceScreen extends ContextWrapper implements CloudGameSpa
             return;
         }
         this.i0 = true;
-        GameSpaceScreenMotion.revealBars(this);
+        GameSpaceScreenMotion.revealBars(I, J, G);
         if (!this.V.isEmpty()) {
             z();
         }
@@ -389,11 +389,11 @@ public class CloudGameSpaceScreen extends ContextWrapper implements CloudGameSpa
 
     public final void N(boolean z) {
         this.F0 = z;
-        GameSpaceScreenPresentation.textureBadge(this, z);
+        GameSpaceScreenPresentation.textureBadge(this, A0, B0, C0, G, G0, z);
     }
 
     public final void v() {
-        GameSpaceScreenPresentation.title(this);
+        GameSpaceScreenPresentation.title(P, S, T);
     }
 
     public final void w() {
@@ -469,7 +469,7 @@ public class CloudGameSpaceScreen extends ContextWrapper implements CloudGameSpa
     public final void z() {
         if (j0) return;
         j0 = true;
-        GameSpaceScreenMotion.revealCards(this);
+        GameSpaceScreenMotion.revealCards(M, G);
     }
 
     public final void F() {
@@ -559,21 +559,25 @@ public class CloudGameSpaceScreen extends ContextWrapper implements CloudGameSpa
         insetsController.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         insetsController.hide(WindowInsetsCompat.Type.systemBars());
         try {
-            host.setContentView(getLayoutInflater().inflate(com.example.guarly.cloud.resources.R.layout.activity_game_space,null,false));
+            host.setContentView(GameSpaceViewBindings.createRoot(getLayoutInflater()));
         } catch (android.view.InflateException failure) {
-            android.util.Log.e("Guarly", "Game Space layout", failure);
             com.example.data.logs.AppLogStore.error("gamespace", "Falha ao inflar layout do Game Space", failure);
             throw failure;
         }
-        GameSpaceViewBindings.bindCore(this);
+        GameSpaceViewBindings.CoreViews core = new GameSpaceViewBindings.CoreViews(this::findViewById,G);
+        H=core.screen; I=core.rail; J=core.dock; M=core.cards; N=core.backdrop;
+        O=core.main; P=core.title; K=core.toast; Q=core.toastText; R=core.clock; L=core.intro;
         installLaunchNotice();
-        GameSpaceViewBindings.bindTexture(this);
+        GameSpaceViewBindings.TextureViews texture = new GameSpaceViewBindings.TextureViews(this::findViewById,N,P);
+        A0=texture.badge; B0=texture.icon; C0=texture.label; D0=texture.spot;
+        b0=texture.imageOpacity; c0=texture.titleOpacity; d0=texture.titleOffset;
         View viewFindViewById = findViewById(com.example.guarly.cloud.resources.R.id.gs_content);
         ((ViewGroup) viewFindViewById).setClipToPadding(false);
         View viewFindViewById2 = findViewById(com.example.guarly.cloud.resources.R.id.gs_root);
         ViewCompat.setOnApplyWindowInsetsListener(viewFindViewById2,
                 (view, insets) -> applyRailInsets(view,viewFindViewById,insets));
-        GameSpaceViewBindings.bindPages(this);
+        GameSpaceViewBindings.PageViews pages = new GameSpaceViewBindings.PageViews(this::findViewById);
+        L0=pages.pages; R0=pages.graphicsClock;
         this.O0 = new q20(this.L0[3], new GameSpaceUiSelection(this));
         this.P0 = (TextView) findViewById(com.example.guarly.cloud.resources.R.id.pf_clock);
         this.Q0 = (TextView) findViewById(com.example.guarly.cloud.resources.R.id.bt_clock);
@@ -593,7 +597,8 @@ public class CloudGameSpaceScreen extends ContextWrapper implements CloudGameSpa
             i10++;
         }
         findViewById(com.example.guarly.cloud.resources.R.id.gs_exit).setOnClickListener(new GameSpaceClickListener(this, i3));
-        GameSpaceViewBindings.bindStats(this);
+        GameSpaceViewBindings.StatViews stats = new GameSpaceViewBindings.StatViews(this::M,this::getString,this::getColor);
+        n0=stats.temperature; o0=stats.cpu; p0=stats.ping; r0=stats.performance; q0=stats.battery;
         this.O.setOnTouchListener(new k1(2));
         this.O.setOnClickListener(new GameSpaceClickListener(this, i8));
         this.A0.setVisibility(0);
@@ -602,7 +607,7 @@ public class CloudGameSpaceScreen extends ContextWrapper implements CloudGameSpa
         findViewById(com.example.guarly.cloud.resources.R.id.gs_spot_ok).setOnClickListener(new GameSpaceClickListener(this, i));
         N(false);
         findViewById(com.example.guarly.cloud.resources.R.id.gs_dock_row).addOnLayoutChangeListener(new z00(i2, this));
-        final int iRound = GameSpaceViewBindings.configureCards(this);
+        final int iRound = GameSpaceViewBindings.configureCards(host,M,G);
         this.M.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { // from class: w00
             @Override // android.view.View.OnLayoutChangeListener
             public final void onLayoutChange(View view, int i11, int i12, int i13, int i14, int i15, int i16, int i17, int i18) {
@@ -908,17 +913,17 @@ public class CloudGameSpaceScreen extends ContextWrapper implements CloudGameSpa
         if(selectedTab==K0)return;
         K0=selectedTab;
         A();
-        GameSpaceScreenPresentation.selectTab(this, selectedTab);
+        GameSpaceScreenPresentation.selectTab(this, this::findViewById, W0, X0, Y0, L0, selectedTab);
         if(selectedTab==0&&!V.isEmpty())w();
         L();
     }
     public void updateThermal(float[] values) {
         if(host.v0)return;
-        GameSpaceScreenPresentation.thermal(this, values);
+        GameSpaceScreenPresentation.thermal(n0, q0, values);
     }
     public void updateCpuPerf(float[] values,int score) {
         if(host.v0)return;
-        GameSpaceScreenPresentation.cpu(this, values, score);
+        GameSpaceScreenPresentation.cpu(o0, r0, values, score);
     }
     public void requestSelectedLaunch(){F();}
 }

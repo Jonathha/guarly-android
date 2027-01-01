@@ -4,24 +4,11 @@ import android.content.Context
 import android.view.View
 import android.widget.TextView
 import com.example.guarly.cloud.resources.R
-import com.example.license.CreditsClient
-
-private const val HOME_PLAN_DAY_MS = 86_400_000L
-
-private fun homeTimedPlanRemaining(cached: CreditsClient.Result?, nowMillis: Long): Long? {
-    if (cached?.ok != true || cached.balance == null || !cached.timed) return null
-    val deadline = cached.planEndsAt ?: return null
-    return if (deadline > nowMillis) deadline - nowMillis else null
-}
-
-/** Delay until the displayed day count changes or this confirmed benefit ends. */
-internal fun nextHomePlanRefresh(cached: CreditsClient.Result?, nowMillis: Long): Long? =
-    homeTimedPlanRemaining(cached, nowMillis)?.let { (it - 1) % HOME_PLAN_DAY_MS + 1 }
 
 internal fun bindHomeTokens(
     context: Context,
     root: View,
-    cached: CreditsClient.Result?,
+    cached: HomeWalletView?,
     nowMillis: Long = System.currentTimeMillis(),
     onRefreshCredits: () -> Unit
 ) {
@@ -34,10 +21,10 @@ internal fun bindHomeTokens(
 
     val balance = cached?.balance
     val lifetime = cached?.ok == true && balance != null &&
-        cached.accessPlan == CreditsClient.Plan.INFINITE
+        cached.lifetimePlan
     val remaining = homeTimedPlanRemaining(cached, nowMillis)
     val unlimited = lifetime || remaining != null
-    val showMeter = cached?.accountId == null && !unlimited
+    val showMeter = cached?.hasAccount != true && !unlimited
     maxView?.visibility = if (showMeter) View.VISIBLE else View.GONE
     barView?.visibility = if (showMeter) View.VISIBLE else View.GONE
     val maxBalance = cached?.maxBalance

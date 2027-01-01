@@ -69,7 +69,7 @@ fun ZayonHomeScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateAsState()
     val active = homeVisible && lifecycleState == Lifecycle.State.RESUMED
-    val planClock = readHomePlanClock(account.credits, active)
+    val planClock = readHomePlanClock(account.wallet, active)
     val library = readHomeLibrary(context, gameLibrary, gamesRefreshKey, lifecycleState)
     val visible by rememberUpdatedState(active)
     val pendingState = remember { mutableStateOf<PendingOpen?>(null) }
@@ -89,8 +89,13 @@ fun ZayonHomeScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        HomeNativeContent(Modifier, account, library, requestOpen, planClock,
-            onContentViewReady, { refreshCredits() }) {
+        HomeNativeContent(Modifier, account, library,
+            resourceContext = { com.example.cloud.ui.CloudResources.wrap(it) },
+            onGameSpaceClick = { requestOpen(PendingOpen.Space) },
+            onHeroClick = { requestOpen(PendingOpen.Game(it)) },
+            onRowClick = { requestOpen(PendingOpen.Highlight(it)) },
+            planClock = planClock, onContentViewReady = onContentViewReady,
+            refreshCredits = { refreshCredits() }) {
             if (picker == null && !sheetOpen) picker = IslanderMode.Library
         }
         // The existing launch sheet stays with the controller that owns its
@@ -122,7 +127,7 @@ fun ZayonHomeScreen(
 
 /** Delay until the displayed day count changes or this confirmed benefit ends. */
 fun homePlanNextRefresh(cached: CreditsClient.Result?, nowMillis: Long): Long? =
-    nextHomePlanRefresh(cached, nowMillis)
+    nextHomePlanRefresh(cached.toHomeWalletView(), nowMillis)
 
 fun bindTokenBar(
     context: Context,
@@ -130,4 +135,4 @@ fun bindTokenBar(
     cached: CreditsClient.Result?,
     nowMillis: Long = System.currentTimeMillis(),
     onRefreshCredits: () -> Unit
-) = bindHomeTokens(context, root, cached, nowMillis, onRefreshCredits)
+) = bindHomeTokens(context, root, cached.toHomeWalletView(), nowMillis, onRefreshCredits)

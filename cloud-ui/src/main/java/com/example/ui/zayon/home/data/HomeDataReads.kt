@@ -27,7 +27,7 @@ internal suspend fun ProduceStateScope<HomeAccountRead<HomeAccount>>.loadHomeAcc
             val cached = CreditsClient.readCached(context)
             val id = cached?.accountId?.let { "#$it" }
                 ?: ZayonPlayerId.deviceFingerprint(context).take(12).ifEmpty { "––––––––" }
-            HomeAccount(cached, id)
+            HomeAccount(cached.toHomeWalletView(), id)
         }
         if (CreditsClient.cacheUpdates.value == reading.revision) {
             value = reading.resolved(result)
@@ -47,7 +47,7 @@ internal suspend fun ProduceStateScope<HomeAccountRead<HomeAccount>>.loadHomeAcc
 }
 
 @Composable
-internal fun readHomePlanClock(credits: CreditsClient.Result?, active: Boolean): Long {
+internal fun readHomePlanClock(credits: HomeWalletView?, active: Boolean): Long {
     // The wallet plan can expire without a new server response. Refresh only
     // the displayed validity while Home is visible.
     val planClock by produceState(System.currentTimeMillis(), credits, active) {
@@ -86,17 +86,6 @@ internal fun readHomeLibrary(context: Context, gameLibrary: GameLibrary, gamesRe
     }
     return libraryRead.value
 }
-
-internal data class HomeAccount(val credits: CreditsClient.Result?, val displayId: String)
-
-internal data class HomeLibrary(val rows: List<LibraryRow>, val heroPackage: String?)
-
-internal data class LibraryRow(
-    val packageName: String,
-    val label: String,
-    val playtimeText: String,
-    val icon: Bitmap?
-)
 
 private fun loadLibrary(context: Context, gameLibrary: GameLibrary): HomeLibrary {
     val packages = gameLibrary.libraryPackages()

@@ -1,79 +1,108 @@
 package com.example.ui.zayon.gamespace;
 
+import android.content.Context;
 import android.view.View;
+import android.view.LayoutInflater;
 import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
+import com.example.guarly.cloud.resources.R;
+import com.example.ui.intro.GuarlyIntro;
 import com.example.ui.zayon.FloatValueTween;
 import com.example.ui.zayon.ZyBox;
 import com.example.ui.zayon.q10;
 import com.example.ui.zayon.r10;
 import java.util.Objects;
+import java.util.function.BiFunction;
+import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 
+/** Pure binding of the original views; the action controller owns their lifecycle. */
 final class GameSpaceViewBindings {
     private GameSpaceViewBindings() {}
 
-    static void bindCore(CloudGameSpaceScreen screen) {
-        screen.H = screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_screen);
-        screen.I = screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_rail);
-        screen.J = screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_dock);
-        screen.M = (RecyclerView) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_cards);
-        screen.N = (GsBackdropView) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_backdrop);
-        screen.O = (ZyBox) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_main);
-        screen.P = (TextView) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_main_label);
-        screen.K = screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_toast);
-        screen.Q = (TextView) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_toast_text);
-        screen.R = (TextView) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_clock);
-        screen.L = screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_video);
-        screen.K.setTranslationY(screen.G * 10.0f);
+    static View createRoot(LayoutInflater inflater) {
+        return inflater.inflate(R.layout.activity_game_space, null, false);
     }
 
-    static void bindTexture(CloudGameSpaceScreen screen) {
-        screen.A0 = (ZyBox) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_tex);
-        screen.B0 = (ImageView) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_tex_icon);
-        screen.C0 = (TextView) screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_tex_label);
-        screen.D0 = screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_spot);
-        GsBackdropView gsBackdropView = screen.N;
-        Objects.requireNonNull(gsBackdropView);
-        int i7 = 7;
-        screen.b0 = new FloatValueTween(1.0f, gsBackdropView::setImageOpacity);
-        TextView textView = screen.P;
-        Objects.requireNonNull(textView);
-        screen.c0 = new FloatValueTween(1.0f, new q10(textView, 0));
-        TextView textView2 = screen.P;
-        Objects.requireNonNull(textView2);
-        screen.d0 = new FloatValueTween(0.0f, new q10(textView2, 1));
+    static final class CoreViews {
+        final View screen, rail, dock, toast;
+        final RecyclerView cards;
+        final GsBackdropView backdrop;
+        final ZyBox main;
+        final TextView title, toastText, clock;
+        final GuarlyIntro intro;
+        CoreViews(IntFunction<View> find, float density) {
+            screen = find.apply(R.id.gs_screen);
+            rail = find.apply(R.id.gs_rail);
+            dock = find.apply(R.id.gs_dock);
+            cards = (RecyclerView) find.apply(R.id.gs_cards);
+            backdrop = (GsBackdropView) find.apply(R.id.gs_backdrop);
+            main = (ZyBox) find.apply(R.id.gs_main);
+            title = (TextView) find.apply(R.id.gs_main_label);
+            toast = find.apply(R.id.gs_toast);
+            toastText = (TextView) find.apply(R.id.gs_toast_text);
+            clock = (TextView) find.apply(R.id.gs_clock);
+            intro = (GuarlyIntro) find.apply(R.id.gs_video);
+            toast.setTranslationY(density * 10.0f);
+        }
     }
 
-    static void bindPages(CloudGameSpaceScreen screen) {
-        screen.L0 = new View[]{screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_page_game), screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_page_perf), screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_page_batt), screen.findViewById(com.example.guarly.cloud.resources.R.id.gs_page_gfx)};
-        screen.R0 = (TextView) screen.findViewById(com.example.guarly.cloud.resources.R.id.gf_clock);
+    static final class TextureViews {
+        final ZyBox badge;
+        final ImageView icon;
+        final TextView label;
+        final View spot;
+        final FloatValueTween imageOpacity, titleOpacity, titleOffset;
+        TextureViews(IntFunction<View> find, GsBackdropView backdrop, TextView title) {
+            badge = (ZyBox) find.apply(R.id.gs_tex);
+            icon = (ImageView) find.apply(R.id.gs_tex_icon);
+            label = (TextView) find.apply(R.id.gs_tex_label);
+            spot = find.apply(R.id.gs_spot);
+            Objects.requireNonNull(backdrop);
+            imageOpacity = new FloatValueTween(1.0f, backdrop::setImageOpacity);
+            Objects.requireNonNull(title);
+            titleOpacity = new FloatValueTween(1.0f, new q10(title, 0));
+            titleOffset = new FloatValueTween(0.0f, new q10(title, 1));
+        }
     }
 
-    static void bindStats(CloudGameSpaceScreen screen) {
-        screen.n0 = screen.M(com.example.guarly.cloud.resources.R.id.gs_stat_temp, screen.getString(com.example.guarly.cloud.resources.R.string.gs_label_temp));
-        screen.o0 = screen.M(com.example.guarly.cloud.resources.R.id.gs_stat_cpu, "CPU");
-        screen.p0 = screen.M(com.example.guarly.cloud.resources.R.id.gs_stat_ping, "PING DNS");
-        TextView textViewM = screen.M(com.example.guarly.cloud.resources.R.id.gs_stat_perf, screen.getString(com.example.guarly.cloud.resources.R.string.gs_label_performance));
-        screen.r0 = textViewM;
-        textViewM.setText("–");
-        screen.r0.setTextColor(screen.getColor(com.example.guarly.cloud.resources.R.color.zy_accent));
-        screen.q0 = screen.M(com.example.guarly.cloud.resources.R.id.gs_stat_battery, screen.getString(com.example.guarly.cloud.resources.R.string.gs_label_battery));
-        screen.n0.setText("–");
-        screen.o0.setText("–");
-        screen.p0.setText("–");
-        screen.q0.setText("–");
+    static final class PageViews {
+        final View[] pages;
+        final TextView graphicsClock;
+        PageViews(IntFunction<View> find) {
+            pages = new View[]{find.apply(R.id.gs_page_game), find.apply(R.id.gs_page_perf),
+                find.apply(R.id.gs_page_batt), find.apply(R.id.gs_page_gfx)};
+            graphicsClock = (TextView) find.apply(R.id.gf_clock);
+        }
     }
 
-    static int configureCards(CloudGameSpaceScreen screen) {
-        screen.M.setLayoutManager(new LinearLayoutManager(screen.host, LinearLayoutManager.HORIZONTAL, false));
-        screen.M.setClipChildren(false);
-        screen.M.setItemAnimator(null);
-        final int iRound = Math.round(screen.G * 12.0f);
-        screen.M.addItemDecoration(new r10(iRound));
-        new LinearSnapHelper().attachToRecyclerView(screen.M);
-        return iRound;
+    static final class StatViews {
+        final TextView temperature, cpu, ping, battery, performance;
+        StatViews(BiFunction<Integer, String, TextView> stat, IntFunction<String> strings, IntUnaryOperator colors) {
+            temperature = stat.apply(R.id.gs_stat_temp, strings.apply(R.string.gs_label_temp));
+            cpu = stat.apply(R.id.gs_stat_cpu, "CPU");
+            ping = stat.apply(R.id.gs_stat_ping, "PING DNS");
+            performance = stat.apply(R.id.gs_stat_perf, strings.apply(R.string.gs_label_performance));
+            performance.setText("–");
+            performance.setTextColor(colors.applyAsInt(R.color.zy_accent));
+            battery = stat.apply(R.id.gs_stat_battery, strings.apply(R.string.gs_label_battery));
+            temperature.setText("–");
+            cpu.setText("–");
+            ping.setText("–");
+            battery.setText("–");
+        }
+    }
+
+    static int configureCards(Context host, RecyclerView cards, float density) {
+        cards.setLayoutManager(new LinearLayoutManager(host, LinearLayoutManager.HORIZONTAL, false));
+        cards.setClipChildren(false);
+        cards.setItemAnimator(null);
+        final int spacing = Math.round(density * 12.0f);
+        cards.addItemDecoration(new r10(spacing));
+        new LinearSnapHelper().attachToRecyclerView(cards);
+        return spacing;
     }
 }

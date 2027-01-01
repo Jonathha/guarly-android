@@ -3,7 +3,6 @@ package com.example.ui.zayon
 import android.content.Context
 import com.example.data.shizuku.ShizukuStatus
 import com.example.guarly.cloud.resources.R
-import com.example.license.CreditsClient
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -14,12 +13,6 @@ internal class GuarlyProfileStrings(val locale: Locale, private val resolve: (In
         if (args.isEmpty()) resolve(id) else String.format(locale, resolve(id), *args)
 
     fun date(value: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(value))
-
-    fun planLabel(plan: CreditsClient.Plan): String = when (plan) {
-        CreditsClient.Plan.INFINITE -> s(R.string.profile_plan_infinite)
-        CreditsClient.Plan.CREDITS -> s(R.string.profile_plan_credits)
-        else -> plan.label
-    }
 
     fun shizukuLabel(value: ShizukuStatus): String = s(when (value) {
         ShizukuStatus.CONNECTED -> R.string.profile_connected

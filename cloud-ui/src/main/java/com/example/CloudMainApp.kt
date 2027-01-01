@@ -9,7 +9,6 @@ import android.Manifest
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
-import androidx.compose.ui.graphics.graphicsLayer
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,21 +16,15 @@ import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -53,17 +46,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.layout.layout
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -337,7 +323,6 @@ fun MainApp(
     }
 
     val current = if (currentScreen == AppScreen.SETTINGS) AppScreen.PROFILE else currentScreen
-    val showNavigation = current == AppScreen.HOME || current == AppScreen.PROFILE || current == AppScreen.GAME_LAB
     val hostView = LocalView.current
     val darkTheme = isSystemInDarkTheme()
     SideEffect {
@@ -351,89 +336,60 @@ fun MainApp(
     }
     var homePickerOpen by remember { mutableStateOf(false) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Consulta o estado do jogo via Shizuku apenas enquanto a tela de monitoramento está aberta.
-            LaunchedEffect(lifecycleOwner, current) {
-                if (current == AppScreen.LOGS_APPS) {
-                    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                        logsViewModel.pollActiveApps()
-                    }
-                }
-            }
-            val currentState = rememberUpdatedState(current)
-            // Preserva a rolagem da Home sem montar abas vazias na abertura.
-            for (tab in AppScreen.entries) {
-                if (tab != AppScreen.HOME && tab != current) continue
-                key(tab) {
-                    // Mantém a rolagem da tela inicial sem interceptar os toques nas demais abas.
-                    val visibilityModifier = remember(tab) {
-                        Modifier.layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            layout(placeable.width, placeable.height) {
-                                if (currentState.value == tab) placeable.place(0, 0)
-                            }
-                        }
-                    }
-                    val entrance = remember { androidx.compose.animation.core.Animatable(0f) }
-                    LaunchedEffect(current) {
-                        entrance.snapTo(0f)
-                        if (current == tab) entrance.animateTo(1f, tween(190))
-                    }
-                    Box(modifier = Modifier.fillMaxSize().then(visibilityModifier).graphicsLayer {
-                        alpha = .65f + .35f * entrance.value
-                        translationY = 8.dp.toPx() * (1f - entrance.value)
-                    }) {
-                        // Telas nativas entregues pelo módulo Nuvem.
-                        if (tab == AppScreen.HOME) {
-                            com.example.ui.zayon.ZayonHomeScreen(
-                                gameLibrary = gameLibrary,
-                                gamesRefreshKey = gamesRefreshKey,
-                                onGamesChanged = { gamesRefreshKey++ },
-                                gameFeaturesReady = canOpenProtectedFeature,
-                                accessConfirmed = remoteConfirmed,
-                                homeVisible = current == AppScreen.HOME,
-                                onGamePickerVisibilityChanged = { homePickerOpen = it },
-                                onRefreshCredits = { hostActivity?.let { com.example.license.WalletSheet.show(it) } },
-                                // An initially hidden Home cannot claim the
-                                // health witness for another selected route.
-                                onContentViewReady = onFirstHomeDraw.takeIf { currentScreen == AppScreen.HOME }
-                            )
-                        } else if (tab == AppScreen.GAME_LAB) {
-                            com.example.ui.gamelab.GameLabScreen(
-                                onContentViewReady = { onFirstRouteDraw(ProvisionalHomeRoute.GAME_LAB, it) }
-                            ) { intent ->
-                                if (canOpenProtectedFeature) context.startActivity(intent) else showPendingLicense()
-                            }
-                        } else if (tab == AppScreen.PROFILE) {
-                            com.example.ui.zayon.ZayonProfileScreen(
-                                accessConfirmed = remoteConfirmed,
-                                onNavigate = { viewModel.navigateTo(it) },
-                                onOpenActivation = { openActivation() },
-                                shizukuStatus = uiState.shizukuStatus,
-                                onContentViewReady = { onFirstRouteDraw(ProvisionalHomeRoute.PROFILE, it) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (showNavigation) {
-            AnimatedVisibility(
-                visible = current != AppScreen.HOME || !homePickerOpen,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
-                enter = fadeIn(tween(200)),
-                exit = fadeOut(tween(200))
-            ) {
-                com.example.ui.navigation.GuarlyNavigation(current) { target ->
-                    if (target == AppScreen.GAME_LAB && !canOpenProtectedFeature) showPendingLicense()
-                    else viewModel.navigateTo(target)
-                }
+    // Coleta permanece no controlador, apenas no estado/tela original.
+    LaunchedEffect(lifecycleOwner, current) {
+        if (current == AppScreen.LOGS_APPS) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                logsViewModel.pollActiveApps()
             }
         }
     }
+    MainVisualRoutes(
+        current = current,
+        homePickerOpen = homePickerOpen,
+        resources = { CloudResources.wrap(it) },
+        onNavigate = { target ->
+            if (target == AppScreen.GAME_LAB && !canOpenProtectedFeature) showPendingLicense()
+            else viewModel.navigateTo(target)
+        },
+        renderRoute = { tab ->
+            // Telas nativas entregues pelo módulo Nuvem.
+            if (tab == AppScreen.HOME) {
+                com.example.ui.zayon.ZayonHomeScreen(
+                    gameLibrary = gameLibrary,
+                    gamesRefreshKey = gamesRefreshKey,
+                    onGamesChanged = { gamesRefreshKey++ },
+                    gameFeaturesReady = canOpenProtectedFeature,
+                    accessConfirmed = remoteConfirmed,
+                    homeVisible = current == AppScreen.HOME,
+                    onGamePickerVisibilityChanged = { homePickerOpen = it },
+                    onRefreshCredits = { hostActivity?.let { com.example.license.WalletSheet.show(it) } },
+                    // An initially hidden Home cannot claim the
+                    // health witness for another selected route.
+                    onContentViewReady = onFirstHomeDraw.takeIf { currentScreen == AppScreen.HOME }
+                )
+            } else if (tab == AppScreen.GAME_LAB) {
+                com.example.ui.gamelab.GameLabScreen(
+                    resources = { CloudResources.wrap(it) },
+                    onContentViewReady = { onFirstRouteDraw(ProvisionalHomeRoute.GAME_LAB, it) }
+                ) { intent ->
+                    if (canOpenProtectedFeature) context.startActivity(intent) else showPendingLicense()
+                }
+            } else if (tab == AppScreen.PROFILE) {
+                com.example.ui.zayon.ZayonProfileScreen(
+                    accessConfirmed = remoteConfirmed,
+                    onNavigate = { viewModel.navigateTo(it) },
+                    onOpenActivation = { openActivation() },
+                    shizukuStatus = uiState.shizukuStatus,
+                    onContentViewReady = { onFirstRouteDraw(ProvisionalHomeRoute.PROFILE, it) }
+                )
+            }
+        }
+    )
     if (currentScreen == AppScreen.SETTINGS && hostActivity != null) {
         com.example.ui.zayon.ZayonSettingsScreen(hostActivity,
+            wrapResources = { CloudResources.wrap(it) },
+            scrim = com.example.cloud.features.cloudColorResource(R.color.zy_scrim),
             onContentViewReady = { onFirstRouteDraw(ProvisionalHomeRoute.SETTINGS, it) }) {
             viewModel.navigateTo(AppScreen.PROFILE)
         }

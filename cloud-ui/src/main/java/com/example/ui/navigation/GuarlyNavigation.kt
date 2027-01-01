@@ -1,5 +1,6 @@
 package com.example.ui.navigation
 
+import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
@@ -17,11 +18,11 @@ private val tabs = listOf(
 )
 
 @Composable
-fun GuarlyNavigation(current: AppScreen, select: (AppScreen) -> Unit) {
+fun GuarlyNavigation(current: AppScreen, resources: (Context) -> Context, select: (AppScreen) -> Unit) {
     val onSelect by rememberUpdatedState(select)
     AndroidView(
         factory = { hostContext ->
-                val context = com.example.cloud.ui.CloudResources.wrap(hostContext)
+                val context = resources(hostContext)
             val bar = LayoutInflater.from(context)
                 .inflate(R.layout.zayon_nav_bar, FrameLayout(context), false) as NavBarView
             for ((screen, id) in tabs) {

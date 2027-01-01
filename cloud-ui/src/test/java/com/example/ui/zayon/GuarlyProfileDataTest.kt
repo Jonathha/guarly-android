@@ -16,7 +16,7 @@ class GuarlyProfileDataTest {
             accessPlan = if (cached) null else plan, planEndsAt = ends)
 
     private fun profile(wallet: CreditsClient.Result?, confirmed: Boolean = true) =
-        GuarlyProfileData.fromValues(wallet, "device-real", confirmed,
+        GuarlyProfileDataFactory.fromValues(wallet, "device-real", confirmed,
             "SM-A055M", "samsung", "15", "718", now, strings = portugueseProfileStrings())
 
     @Test fun usesRealDeviceAndAccountInsteadOfPrototypePlaceholders() {
@@ -75,7 +75,7 @@ class GuarlyProfileDataTest {
                 else -> fallback.s(id)
             }
         }
-        val result = GuarlyProfileData.fromValues(wallet(CreditsClient.Plan.PRO, now),
+        val result = GuarlyProfileDataFactory.fromValues(wallet(CreditsClient.Plan.PRO, now),
             "device-real", true, "SM-A055M", "samsung", "15", "718", now,
             strings = localized)
         assertEquals("Nome real", result.name)

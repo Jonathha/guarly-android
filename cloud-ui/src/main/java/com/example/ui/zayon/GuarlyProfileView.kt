@@ -99,13 +99,15 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
     private var renderedAccent: Int? = null
     private var renderedMedals: Pair<GuarlyIdentityStyle, Set<IdentityMedal>>? = null
     private var activeDialog: Dialog? = null
+    private var activeDetailsDialog: Dialog? = null
     private var identityDialog: Dialog? = null
     private var onSettings: () -> Unit = {}
     private var onActivation: () -> Unit = {}
-    private var activationStatus = ShizukuStatus.UNAVAILABLE
+    private var activationDetails: () -> GuarlyActivationState = { GuarlyActivationState(ShizukuStatus.UNAVAILABLE, false, false, false) }
     private var onSaveIdentity: ((GuarlyIdentityStyle, GuarlyIdentityStyle, (GuarlyIdentityProgress?) -> Unit) -> Unit)? = null
     private var onSelectMedal: ((IdentityMedal, (GuarlyIdentityProgress?) -> Unit) -> Unit)? = null
     private var medalSaving = false
+    private var accountUiGeneration = 0L
     private var queuedMedal: IdentityMedal? = null
     private var onSaveName: ((String, (String?) -> Unit) -> Unit)? = null
     private var availableWidth = -1
@@ -258,7 +260,7 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
         renderStyle(visibleStyle)
     }
 
-    fun updateActivationStatus(status: ShizukuStatus) { activationStatus = status }
+    fun updateActivationDetails(details: () -> GuarlyActivationState) { activationDetails = details }
 
     fun bind(
         data: GuarlyProfileData,
@@ -276,16 +278,26 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
         this.onSaveName = onSaveName
         val changedAccount = this.data?.accountId != data.accountId
         val changedData = this.data != data
+        val changedAccess = this.data?.accessActive != data.accessActive
         val changedProgress = this.progress != progress
-        if (changedAccount) {
+        if (changedAccount || changedAccess) {
+            accountUiGeneration++
             activeDialog?.dismiss()
             activeDialog = null
+            activeDetailsDialog = null
             identityDialog = null
             medalSaving=false
             queuedMedal=null
             removeCallbacks(hideToast)
             toast.animate().cancel()
             toast.visibility=View.GONE
+        } else if (changedData) {
+            // Detail rows are immutable snapshots. Do not leave an older ID or balance visible.
+            activeDetailsDialog?.let { stale ->
+                stale.dismiss()
+                if (activeDialog === stale) activeDialog = null
+                activeDetailsDialog = null
+            }
         }
         this.data = data
         if (changedData) {
@@ -321,11 +333,11 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
             detailLicense.root.contentDescription = "${strings.s(R.string.profile_license)}, ${data.licenseSubtitle}, ${data.planLabel}"
             detailSupport.root.contentDescription = "${strings.s(R.string.profile_support)}, ${strings.s(R.string.profile_account_info)}"
         }
-        if (changedProgress || changedAccount) {
+        if (changedProgress || changedAccount || changedAccess) {
             this.progress = progress
             // A live color preview while editing is temporary; do not replace it on an unrelated
             // recomposition. A change of account has already closed the previous account's sheet.
-            if (changedAccount || identityDialog?.isShowing != true) renderStyle(progress.style)
+            if (changedAccount || changedAccess || identityDialog?.isShowing != true) renderStyle(progress.style)
             else renderMedals(visibleStyle)
         }
         edit.isEnabled = data.accountId != null
@@ -426,7 +438,7 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
         fun submit(){
             if(busy || data?.accountId!=account)return
             val entered=field.text.toString().trim()
-            if(!GuarlyIdentityStore.validDisplayName(entered)){
+            if(!GuarlyDisplayNamePolicy.validDisplayName(entered)){
                 showError(strings.s(R.string.profile_invalid_name))
                 return
             }
@@ -471,8 +483,9 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
         if (medalSaving) { queuedMedal=medal;return }
         if (current.style.medal == medal) { showToast(strings.s(R.string.profile_emblem_shown));return }
         medalSaving=true
+        val generation = accountUiGeneration
         select(medal) selection@{ saved ->
-            if (data?.accountId != account || !isAttachedToWindow) return@selection
+            if (generation != accountUiGeneration || data?.accountId != account || !isAttachedToWindow) return@selection
             medalSaving=false
             if (saved != null) {
                 progress = saved
@@ -585,11 +598,7 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
     }
 
     private fun openActivationCenter() {
-        val manager = PrivilegeManager.m
-        val state = GuarlyActivationState(
-            activationStatus, manager?.i == 4, manager?.g?.h == true,
-            context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null
-        )
+        val state = activationDetails()
         details(strings.s(R.string.profile_activation), strings.s(R.string.profile_activation_intro),
             state.rows(strings), state.actionLabel(strings)?.let { it to { onActivation() } })
     }
@@ -698,7 +707,10 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
         scrim.setOnClickListener { close(null) }
         dialog.setContentView(overlay)
         dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnDismissListener { if(activeDialog===dialog) activeDialog=null }
+        dialog.setOnDismissListener {
+            if(activeDialog===dialog) activeDialog=null
+            if(activeDetailsDialog===dialog) activeDetailsDialog=null
+        }
         win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         win.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
@@ -718,6 +730,7 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
         dialog.show()
         win.setLayout(MATCH,MATCH)
         activeDialog=dialog
+        activeDetailsDialog=dialog
     }
 
     private fun showToast(text:String) {
@@ -732,10 +745,12 @@ internal class GuarlyProfileView(context: Context, private val strings: GuarlyPr
     }
 
     override fun onDetachedFromWindow() {
+        accountUiGeneration++
         removeCallbacks(hideToast)
         toast.animate().cancel()
         activeDialog?.dismiss()
         activeDialog=null
+        activeDetailsDialog=null
         identityDialog=null
         medalSaving=false
         queuedMedal=null

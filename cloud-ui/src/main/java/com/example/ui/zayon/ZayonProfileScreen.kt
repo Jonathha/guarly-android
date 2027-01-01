@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class ProfileRead(
+    val scope: Any? = null,
     val wallet: CreditsClient.Result? = null,
     val deviceId: String = "",
     val identity: Pair<Long,GuarlyIdentityProgress> = -1L to GuarlyIdentityProgress()
@@ -53,40 +55,59 @@ fun ZayonProfileScreen(
     val strings = remember(resourceContext) { GuarlyProfileStrings.from(resourceContext) }
     val store = remember(context.applicationContext) { GuarlyIdentityStore(context) }
     val scope = rememberCoroutineScope()
+    val currentAccess by rememberUpdatedState(accessConfirmed)
     val creditsRevision by CreditsClient.cacheUpdates.collectAsStateWithLifecycle()
-    val profile by produceState(ProfileRead(), context, creditsRevision) {
-        value = withContext(Dispatchers.IO) {
-            val credits = CreditsClient.readCached(context)
-            val account = credits?.accountId
-            ProfileRead(credits, if (account == null) ZayonPlayerId.deviceFingerprint(context) else "", store.loadVersioned(account))
+    val readRevision = creditsRevision
+    val readScope = remember(context, readRevision, accessConfirmed) { Any() }
+    val latestScope by rememberUpdatedState(readScope)
+    val profile by produceState(ProfileRead(), readScope) {
+        if (!accessConfirmed) {
+            value = ProfileRead()
+            return@produceState
         }
+        value = profileOperation {
+            withContext(Dispatchers.IO) {
+                val credits = CreditsClient.readCached(context)
+                val account = credits?.accountId
+                ProfileRead(readScope, credits, if (account == null) ZayonPlayerId.deviceFingerprint(context) else "", store.loadVersioned(account))
+            }
+        } ?: ProfileRead()
     }
-    val cachedCredits = profile.wallet
+    // Never expose a previous confirmed wallet or identifier during a new
+    // unconfirmed session, even before the asynchronous reader resets.
+    val visibleProfile = profileForCurrentScope(accessConfirmed && CreditsClient.cacheUpdates.value == readRevision, profile.scope, readScope, profile)
+    val cachedCredits = visibleProfile?.wallet
+    val visibleDeviceId = visibleProfile?.deviceId.orEmpty()
+    fun current(scope: Any) = profileScopeMatches(currentAccess && CreditsClient.cacheUpdates.value == readRevision, scope, latestScope)
     val accountId = cachedCredits?.accountId
     // The initial account-specific appearance is read together with its wallet on IO. A subsequent
     // server sync updates the existing View instead of replacing it, preserving scroll and draft.
-    var appliedIdentity by remember(store, accountId) { mutableStateOf(profile.identity) }
-    val identity = appliedIdentity.second
+    var appliedIdentity by remember(store, accountId, readScope) {
+        mutableStateOf(visibleProfile?.identity ?: (-1L to GuarlyIdentityProgress()))
+    }
+    val identity = if (visibleProfile != null) appliedIdentity.second else GuarlyIdentityProgress()
     val identityRevision by store.revisions.collectAsStateWithLifecycle()
-    fun applyLatest(snapshot: Pair<Long,GuarlyIdentityProgress>) {
-        if (snapshot.first == store.revisions.value && snapshot.first >= appliedIdentity.first) {
+    fun applyLatest(snapshot: Pair<Long,GuarlyIdentityProgress>, scopeToken: Any) {
+        if (current(scopeToken) && snapshot.first == store.revisions.value && snapshot.first >= appliedIdentity.first) {
             appliedIdentity = snapshot
         }
     }
-    suspend fun afterCommit(saved: Pair<Long,GuarlyIdentityProgress>?): GuarlyIdentityProgress? {
-        if (saved == null) return null
-        if (saved.first == store.revisions.value) applyLatest(saved)
-        else profileOperation { withContext(Dispatchers.IO) { store.loadVersioned(accountId) } }?.let(::applyLatest)
+    suspend fun afterCommit(saved: Pair<Long,GuarlyIdentityProgress>?, scopeToken: Any): GuarlyIdentityProgress? {
+        if (!current(scopeToken) || saved == null) return null
+        if (saved.first == store.revisions.value) applyLatest(saved, scopeToken)
+        else profileOperation { withContext(Dispatchers.IO) { store.loadVersioned(accountId) } }
+            ?.let { applyLatest(it, scopeToken) }
         // An even later sync may have arrived during IO; the revision collector will get it.
         // Return the latest accepted UI snapshot rather than overwriting it with an earlier commit.
-        return appliedIdentity.second
+        return if (current(scopeToken)) appliedIdentity.second else null
     }
-    LaunchedEffect(store, accountId, accessConfirmed) {
-        if (accessConfirmed) store.requestSync(accountId)
+    LaunchedEffect(store, accountId, readScope, visibleProfile != null) {
+        if (visibleProfile != null && current(readScope)) store.requestSync(accountId)
     }
-    LaunchedEffect(store, accountId, identityRevision) {
-        val loaded = withContext(Dispatchers.IO) { store.loadVersioned(accountId) }
-        applyLatest(loaded)
+    LaunchedEffect(store, accountId, identityRevision, readScope, visibleProfile != null) {
+        if (visibleProfile == null || !current(readScope)) return@LaunchedEffect
+        val loaded = profileOperation { withContext(Dispatchers.IO) { store.loadVersioned(accountId) } }
+        loaded?.let { applyLatest(it, readScope) }
     }
     // A timed plan can expire while this screen is visible without another wallet event.
     val deadline = cachedCredits?.planEndsAt
@@ -96,8 +117,8 @@ fun ZayonProfileScreen(
         if (delayMs > 0) delay(delayMs)
         deadlinePassed = true
     }
-    val data = remember(resourceContext, cachedCredits, profile.deviceId, accessConfirmed, deadlinePassed, identity) {
-        GuarlyProfileData.from(resourceContext, cachedCredits, profile.deviceId, accessConfirmed = accessConfirmed, identity = identity)
+    val data = remember(resourceContext, cachedCredits, visibleDeviceId, accessConfirmed, deadlinePassed, identity) {
+        GuarlyProfileDataFactory.from(resourceContext, cachedCredits, visibleDeviceId, accessConfirmed = accessConfirmed, identity = identity)
     }
     key(localeTag) {
         AndroidView(
@@ -106,22 +127,31 @@ fun ZayonProfileScreen(
                 GuarlyProfileView(hostContext, strings).apply { onContentViewReady?.invoke(this) }
             },
             update = { root ->
-                root.updateActivationStatus(shizukuStatus)
+                root.updateActivationDetails {
+                    if (!currentAccess) GuarlyActivationState(ShizukuStatus.UNAVAILABLE, false, false, false)
+                    else {
+                        val manager = PrivilegeManager.m
+                        GuarlyActivationState(
+                            shizukuStatus, manager?.i == 4, manager?.g?.h == true,
+                            context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null
+                        )
+                    }
+                }
                 root.bind(data, identity,
                     onSettings = { onNavigate(AppScreen.SETTINGS) },
                     onActivation = onOpenActivation,
                     onSaveIdentity = { baseline, draft, complete -> scope.launch {
-                        val saved = profileOperation { store.saveIdentity(accountId,baseline,draft) }
-                        complete(afterCommit(saved))
+                        val saved = if (visibleProfile != null && current(readScope)) profileOperation { store.saveIdentity(accountId,baseline,draft) } else null
+                        complete(afterCommit(saved,readScope))
                     } },
                     onSelectMedal = { medal, complete -> scope.launch {
-                        val saved = profileOperation { store.selectMedal(accountId,medal) }
-                        complete(afterCommit(saved))
+                        val saved = if (visibleProfile != null && current(readScope)) profileOperation { store.selectMedal(accountId,medal) } else null
+                        complete(afterCommit(saved,readScope))
                     } },
                     onSaveName = { name, result -> scope.launch {
                         // Only the canonical D1 response may make a newly assigned name visible.
-                        val canonical = profileOperation { store.saveDisplayName(accountId, name) }
-                        result(canonical)
+                        val canonical = if (visibleProfile != null && current(readScope)) profileOperation { store.saveDisplayName(accountId, name) } else null
+                        result(canonical.takeIf { current(readScope) })
                     } })
             }
         )

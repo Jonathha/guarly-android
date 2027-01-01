@@ -1,5 +1,6 @@
 package com.example.ui.zayon
 
+import android.content.Context
 import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.guarly.cloud.resources.R
@@ -35,7 +37,10 @@ internal fun HomeNativeContent(
     modifier: Modifier,
     account: HomeAccount,
     library: HomeLibrary?,
-    requestOpen: (PendingOpen) -> Unit,
+    resourceContext: (Context) -> Context,
+    onGameSpaceClick: () -> Unit,
+    onHeroClick: (String) -> Unit,
+    onRowClick: (String) -> Unit,
     planClock: Long,
     onContentViewReady: ((View) -> Unit)?,
     refreshCredits: () -> Unit,
@@ -43,11 +48,17 @@ internal fun HomeNativeContent(
 ) {
     // Visual binding state belongs to this rendered Home, not the action controller.
     val homeController = remember { HomeAnimController() }
+    // The original View survives recomposition; its listeners must use the current session callbacks.
+    val currentGameSpace = rememberUpdatedState(onGameSpaceClick)
+    val currentHero = rememberUpdatedState(onHeroClick)
+    val currentRow = rememberUpdatedState(onRowClick)
+    val currentPicker = rememberUpdatedState(onOpenPicker)
+    val currentRefresh = rememberUpdatedState(refreshCredits)
     AndroidView(
         modifier = modifier.fillMaxSize().safeDrawingPadding(),
         factory = { hostContext ->
             val started = SystemClock.elapsedRealtime()
-            val ctx = com.example.cloud.ui.CloudResources.wrap(hostContext)
+            val ctx = resourceContext(hostContext)
             LayoutInflater.from(ctx).inflate(R.layout.fragment_home, null, false).apply {
                 // Fundo original da home (HomeFragment.E()).
                 background = RootBackgroundDrawable(ctx)
@@ -62,12 +73,12 @@ internal fun HomeNativeContent(
                     visibility = View.VISIBLE
                 }
                 findViewById<View>(R.id.home_gs_card).setOnClickListener {
-                    requestOpen(PendingOpen.Space)
+                    currentGameSpace.value()
                 }
                 homeController.attach(this) {
-                    onOpenPicker()
+                    currentPicker.value()
                 }
-                bindHomeTokens(ctx, this, null, System.currentTimeMillis()) { refreshCredits() }
+                bindHomeTokens(ctx, this, null, System.currentTimeMillis()) { currentRefresh.value() }
                 com.example.cloud.features.CloudLiveLabels.bindHome(this)
                 AppLogStore.diagnostic("startup", "HomeNativeContent.inflate", "Layout original preparado",
                     SystemClock.elapsedRealtime() - started)
@@ -76,7 +87,8 @@ internal fun HomeNativeContent(
         onReset = null,
         onRelease = { homeController.release(it) },
         update = { root ->
-            homeController.bind(root, account, library, requestOpen, planClock) { refreshCredits() }
+            homeController.bind(root, account, library,
+                { currentHero.value(it) }, { currentRow.value(it) }, planClock) { currentRefresh.value() }
             // Health means this real Home was bound and can draw, not that
             // credits or PackageManager reads finished. The host schedules
             // its actual onFirstHomeDraw callback separately.

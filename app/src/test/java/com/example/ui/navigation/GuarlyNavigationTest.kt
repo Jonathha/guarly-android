@@ -36,9 +36,9 @@ class GuarlyNavigationTest {
             CompositionLocalProvider(LocalCloudResourceContext provides CloudResourceFixture.resourceContext(LocalContext.current)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                 if (current.value == AppScreen.GAME_LAB) {
-                    GameLabScreen { fail("Opening the tab must not launch a diagnostic") }
+                    GameLabScreen(resources = { com.example.cloud.ui.CloudResources.wrap(it) }) { fail("Opening the tab must not launch a diagnostic") }
                 }
-                GuarlyNavigation(current.value) { current.value = it }
+                GuarlyNavigation(current.value, resources = { com.example.cloud.ui.CloudResources.wrap(it) }) { current.value = it }
             }
             }
         }
