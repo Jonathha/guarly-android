@@ -1,22 +1,18 @@
-# Home — apresentação original
+# Home · Apresentação
 
-Esta pasta organiza somente o código visual e a leitura/apresentação dos dados da Home original, sem duplicar a tela no APK-base.
+Código visual da Home original, sem duplicação de tela no APK-base.
 
-| Arquivo | Responsabilidade |
+| Arquivo | Função |
 | --- | --- |
-| `HomeNativeContent.kt` | Renderização do layout original e ciclo de vida da view. |
-| `HomeAnimController.kt` | Estado de vinculação e animações dos elementos visuais. |
-| `HomeNativeBindings.kt` | Vinculação das informações da conta e dos jogos às views. |
-| `HomePresentationModels.kt` e `HomeWalletView.kt` | Modelos somente da apresentação, sem referência às respostas do cliente de créditos. |
-| `HomeLocalRead.kt` | Estado de leitura, falhas temporárias e início de vinculação. |
-| `HomeWalletBinding.kt` | Apresentação dos créditos e validade do plano confirmado. |
+| [HomeNativeContent.kt](HomeNativeContent.kt) | Layout, ciclo de vida da view e callbacks atuais |
+| [HomeAnimController.kt](HomeAnimController.kt) | Estado das vinculações, animações e limpeza de dados antigos |
+| [HomeNativeBindings.kt](HomeNativeBindings.kt) | Liga os dados da conta e jogos às views |
+| [HomePresentationModels.kt](HomePresentationModels.kt) | Modelos visuais da conta e biblioteca |
+| [HomeWalletView.kt](HomeWalletView.kt) | Dados visualizáveis da carteira |
+| [HomeWalletBinding.kt](HomeWalletBinding.kt) | Formatação e validade exibida do plano |
 
-Os arquivos mantêm o pacote Kotlin `com.example.ui.zayon` para preservar os nomes compilados. A movimentação é somente de fonte: não cria um novo artefato nem uma nova chave. O renderizador emite cliques da interface; somente o controlador externo interpreta esses cliques como ações, mantendo as validações existentes. O contexto dos recursos também é fornecido pelo controlador, sem o renderizador escolher ou carregar uma geração por conta própria.
+Quando a biblioteca passa a um estado desconhecido, não mantenha cartões ou listeners antigos como se a leitura ainda fosse válida. Os eventos das views retidas devem usar o callback atual.
 
-- A leitura da conta e biblioteca e o mapeamento dos campos da carteira ficam em [home/data](../data/).
-- O controlador e a navegação da Home permanecem em [ZayonHomeScreen.kt](../../ZayonHomeScreen.kt), com o fluxo de abertura em [HomeOpenEffect.kt](../../HomeOpenEffect.kt).
-- Os widgets existentes permanecem em suas pastas originais. O XML original fica em [fragment_home.xml](../../../../../../../cloudResources/res/layout/fragment_home.xml).
-- Os componentes de KEY, integridade, sessão e atualização continuam na OB e no contrato existente; motores nativos continuam em `cloud-native/`.
-- A interface ainda faz parte do módulo compilado `ui-shell`, conforme `cloud/modules.json`. Não confundir esta separação física do código com autorização independente ou criptografia em dois grupos.
+A leitura de dados fica em [home/data](../data/README.md). O controlador continua em [ZayonHomeScreen.kt](../../ZayonHomeScreen.kt) e o fluxo de abertura em [HomeOpenEffect.kt](../../HomeOpenEffect.kt).
 
-Para alterações de aparência da Home, usar esta pasta e os recursos existentes. Não mover ações executáveis para o renderizador, duplicar telas ou alterar os limites de autorização.
+A pasta preserva o pacote Kotlin existente e ainda pertence ao módulo `ui-shell`. Não é uma divisão criptográfica independente. Alterações de aparência devem preservar os recursos e a autorização existentes.

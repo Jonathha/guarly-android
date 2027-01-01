@@ -1,14 +1,23 @@
-# APK-base (OB)
+# APK-base · OB
 
-Este projeto contém a parte instalada: inicialização/ativação, segurança da licença, atualização e recuperação, entradas do Android (manifesto, Activities/Service/receivers), sessão e cobrança, persistência e transportes nativos. Os contratos de apresentação estão em `src/main/java/com/example/cloud/ui`; são pontes para a geração compilada baixada, não cópias das telas.
+A OB é a parte instalada e assinada do Guarly. Mantém o ciclo de vida Android, os componentes de infraestrutura e os contratos que precisam existir independentemente das telas atualizáveis.
 
-Novas telas, navegação, modais, animações, recursos visuais e lógica de funcionalidades que utilizem APIs já disponíveis devem ser implementados nos projetos `cloud-*`, não neste diretório. Classes nativas com nomes de pacote históricos são mantidas quando o Android/JNI ou o contrato de compatibilidade depende deles; não as renomeie apenas por organização.
+## Pontos de manutenção
 
+| Área | Arquivo |
+| --- | --- |
+| Inicialização | [MainActivity.kt](src/main/java/com/example/MainActivity.kt) |
+| Fluxo da licença | [LicenseGate.kt](src/main/java/com/example/license/LicenseGate.kt), [LicenseClient.kt](src/main/java/com/example/license/LicenseClient.kt) |
+| Preparação e atualização | [CloudUpdateCoordinator.kt](src/main/java/com/example/cloud/CloudUpdateCoordinator.kt) |
+| Armazenamento local de versões | [CloudStore.kt](src/main/java/com/example/cloud/CloudStore.kt) |
+| Host da interface | [CloudUiHost.kt](src/main/java/com/example/cloud/ui/CloudUiHost.kt) |
+| Validação pós-KEY | [PostKeySecurity.kt](src/main/java/com/example/cloud/security/PostKeySecurity.kt) |
+| Diagnósticos | [AppLogStore.kt](src/main/java/com/example/data/logs/AppLogStore.kt) |
 
-A versão original dos slots cadastrados em [cloud/local-patches.json](../cloud/local-patches.json)
-também pertence à OB. Correções compatíveis são recebidas pelo coordenador
-local após a confirmação da integridade, verificadas e selecionadas no início
-de um novo processo. O consumidor usa a biblioteca ou recurso original como
-fallback; não sobrescreve o APK. O mecanismo de licença e o trust anchor
-continuam instalados. O canal local pré-KEY não entrega o módulo protegido
-`ui-shell`.
+As telas ficam em [cloud-ui](../cloud-ui/README.md). A base não deve ganhar uma cópia funcional da interface somente para contornar problemas de compatibilidade.
+
+## Revisão
+
+Mantenha as fronteiras da autorização, o estado da instalação, permissões, contratos e tratamento de falhas. Cache existente não é prova de acesso concedido. Alterações nos componentes instalados podem exigir outra OB; alterações visuais compatíveis devem ser avaliadas no módulo correspondente.
+
+O registro de [correções locais](../cloud/local-patches.json) e o [registro de módulos](../cloud/modules.json) são as referências da distribuição. Não trate a presença de uma pasta como prova de compatibilidade de artefato.

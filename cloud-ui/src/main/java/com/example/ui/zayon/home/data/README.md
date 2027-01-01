@@ -1,6 +1,10 @@
-# Home — leitura de dados da apresentação
+# Home · Dados
 
-- `HomeDataReads.kt`: lê a biblioteca e a conta no fluxo já existente, conservando as decisões de acesso previamente validadas.
-- `HomeWalletAdapter.kt`: converte a resposta da carteira num modelo que contém apenas os campos que a interface original exibe.
+| Arquivo | Função |
+| --- | --- |
+| [HomeDataReads.kt](HomeDataReads.kt) | Leitura da biblioteca e conta, com tratamento das falhas de leitura |
+| [HomeWalletAdapter.kt](HomeWalletAdapter.kt) | Conversão da carteira em modelo de apresentação |
 
-Não são um caminho de autorização, não efetuam cobrança e não carregam módulos por conta própria. A interface recebe o modelo visual; a verificação e o acesso à carteira continuam no fluxo existente.
+Os dados passam para [home/presentation](../presentation/README.md) sem transformar a view em cliente de rede, cobrança ou autorização. Mantenha estados neutros quando faltarem informações e não mostre dados antigos como se pertencessem à sessão atual.
+
+A responsabilidade de abertura permanece em [ZayonHomeScreen.kt](../../ZayonHomeScreen.kt). Não registre dados pessoais ou chaves em mensagens de diagnóstico.

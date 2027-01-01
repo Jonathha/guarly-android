@@ -1,11 +1,30 @@
-# Nuvem — interface e funcionalidades
+# Interface e controladores · cloud-ui
 
-Este projeto reúne a implementação compilada e baixável das telas e funcionalidades compatíveis. As classes reais ficam em `src/main/java`; os recursos visuais compatíveis, inclusive os XML das telas, em `src/main/cloudResources/res`; os dados declarativos em `src/main/cloudAssets/guarly-cloud`. O APK base não inclui cópias dos layouts dessas telas. A navegação, os destinos novos, seus estados e os botões são responsabilidade desta área.
+Este projeto contém as telas reais do Guarly. A apresentação recebe dados e eventos dos controladores existentes; ela não é uma segunda implementação no APK-base.
 
-A apresentação da Home original está organizada em [home/presentation](src/main/java/com/example/ui/zayon/home/presentation/README.md). O controlador de navegação e ações continua separado em `ZayonHomeScreen.kt` e `HomeOpenEffect.kt`. Essa é uma organização de código-fonte dentro do módulo existente, não uma divisão de criptografia.
+## Onde está cada parte
 
-O código usa as interfaces da OB e o runtime compartilhado. Não implemente outra rotina de download dentro de uma tela; o coordenador da base verifica e ativa uma única geração. A tarefa `:cloud-ui:assembleCloudUiRelease` gera o módulo que o painel atualiza. Antes do DEX, `:cloud-ui:packageCloudUiResourcesRelease` compila os recursos reais com AAPT2, gera o `R` do módulo e empacota `guarly-cloud/resources/ui-resources.apk` dentro do JAR verificado. A ligação preserva os IDs dos recursos efetivamente compartilhados com a OB; os demais pertencem ao módulo. A apresentação usa um contexto de recursos próprio da geração ativa, sem substituir globalmente os recursos do aplicativo instalado. O registro em `cloud/modules.json` associa fontes, tarefa e dependências ao nome do módulo.
+| Componente | Local |
+| --- | --- |
+| Composição e entrada | [CloudMainApp.kt](src/main/java/com/example/CloudMainApp.kt) |
+| Layout de navegação | [main/presentation](src/main/java/com/example/main/presentation/README.md) |
+| Barra de navegação | [ui/navigation](src/main/java/com/example/ui/navigation/README.md) |
+| Home | [home/presentation](src/main/java/com/example/ui/zayon/home/presentation/README.md) |
+| Leitura e adaptação de dados | [home/data](src/main/java/com/example/ui/zayon/home/data/README.md) |
+| Perfil e Ajustes | [ui/zayon](src/main/java/com/example/ui/zayon/README.md) |
+| Game Space | [gamespace](src/main/java/com/example/ui/zayon/gamespace/README.md) |
+| Game Lab | [gamelab](src/main/java/com/example/ui/gamelab/README.md) |
+| Recursos visuais | [src/main/cloudResources/res](src/main/cloudResources/res/) |
 
-O pacote pode conter várias telas e funções; a publicação compara as fontes rastreadas e o SHA-256 do artefato compilado, não envia Java/XML bruto. Uma biblioteca externa nova precisa existir no runtime instalado ou ser compilada como dependência baixável registrada em `cloud/modules.json`. Não basta declarar uma dependência Gradle se ela não estará presente em execução.
+## Separação de responsabilidades
 
-Para alterações puramente compatíveis, mantendo o contrato instalado, não há nova OB. Alterações em componentes manifestos, permissões nativas ou APIs instaladas devem justificar uma OB. Confira o APK de verdade e o módulo produzido antes de aprovar uma migração.
+- A apresentação desenha a UI, atualiza os componentes e entrega eventos ao controlador.
+- As leituras locais e conversões de modelos ficam separadas das views.
+- O controlador mantém a navegação e as decisões de ação já existentes.
+- Os recursos usam o contexto do módulo em execução, respeitando a versão instalada.
+
+O módulo compilado atual continua sendo `ui-shell`, conforme o [registro](../cloud/modules.json). A organização de código não cria um artefato distribuível nem altera as regras de acesso.
+
+## Manutenção
+
+Preserve IDs de recursos, layout visual, callbacks atuais e contratos de host. Valide estado indefinido, atualização de dados, navegação e descarte de views, incluindo troca de sessão. Para os critérios de teste, veja [tools/ci](../tools/ci/README.md).
