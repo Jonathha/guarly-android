@@ -103,6 +103,7 @@ class GameSpaceBilling(private val activity: GameSpaceActivity) {
                         val id = pending.getString(name,null) ?: UUID.randomUUID().toString()
                         if (!pending.edit().putString(name,id).commit() || !current()) return@withLock
                         val result = CreditsClient.consumeGameSpace(context,target,id,key)
+                        if (result.expired && pending.getString(name,null) == id && !pending.getBoolean("$name:sent",false) && pending.getLong("$name:dispatch",0L) == 0L) { pending.edit().remove(name).remove("$name:receipt").remove("$name:cost").commit(); return@withLock }
                         val permit = result.admission ?: return@withLock
                         if (!result.result.ok || !permit.isUnexpired() || !current() ||
                             LicenseStorage.readLicenseKey(context) != key || pending.getString(name,null) != id ||
